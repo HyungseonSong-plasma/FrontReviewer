@@ -101,3 +101,55 @@ The sole included fixture is fictional and contains no private product documents
 - v0.4: competing designs, cost criteria and repair traces.
 - Later: evidence extraction and assisted model construction; no claim of autonomous
   screenshot-to-product inference in v0.3.
+
+## v0.4 — principle composition and independent candidate audit
+
+Review interpretation is **not** model training. An adapter (human or LLM) converts
+review evidence and the task specification into domain-independent semantic facts.
+The rule engine matches facts by subject, derives intermediate principles to a
+fixed point, and derives requirements from those principles. The same rules apply
+to every subject with the same premises; labels and product names are irrelevant.
+A new rule conclusion can itself trigger another rule.
+
+```python
+from frontreviewer import audit
+
+facts = [
+    ("account_editor", "editable", "yes"),
+    ("account_editor", "commit", "explicit"),
+    ("account_editor", "dismiss", "available"),
+    ("document_editor", "editable", "yes"),
+    ("document_editor", "commit", "explicit"),
+    ("document_editor", "dismiss", "available"),
+]
+# Observations are independently extracted from the candidate, not synthesized
+# from the desired contract.
+observations = [
+    ("account_editor", "draft", "isolated"),
+    ("document_editor", "draft", "shared"),
+]
+result = audit(facts, observations)
+for finding in result["findings"]:
+    print(finding["subject"], finding["property"], finding["status"])
+```
+
+Here explicit commit and dismissal imply a **transaction boundary**, which implies
+draft isolation, rollback on dismissal, and a commit-only write. A shared draft is
+a new correction point even if no review specifically mentioned it. Other rules
+compose selected-entity editing, mutually exclusive interval editing, conditional
+availability, unverified bounds, reference structure and visual subject identity.
+
+Each requirement has a recursive proof with the input facts and inference rule
+IDs. Findings distinguish mismatch, unobserved (insufficient evidence), and
+conflicting requirements/observations. Unobserved is not a confirmed defect.
+Use `--reasoning evidence.json` with the existing CLI; the file must have
+`facts` and `observations` arrays of three-string tuples. This emits
+`reasoning.json` independently of the semantic report.
+
+**Limits:** rule definitions and review-to-fact mapping are explicit hypotheses;
+the engine does not autonomously discover arbitrary new rules from prose.
+It does derive new context-specific principles and obligations by chaining.
+The adapter must inspect the actual candidate and provide observations. A passing
+semantic audit is not proof of visual equivalence, runtime behavior, or backend
+correctness. Test those separately. Review corrections, propagated obligations,
+and speculative/unknown findings should be tracked separately.

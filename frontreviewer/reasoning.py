@@ -1,0 +1,134 @@
+"""Forward chaining over semantic facts, separate from candidate observations.
+
+Facts and observations are explicit assertions supplied by an adapter. A rule may
+derive a principle (intermediate fact) or a candidate requirement (requires:*).
+The engine does not assume an absent observation is proof of a defect.
+"""
+from dataclasses import dataclass
+
+Triple = tuple[str, str, str]
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    premises: tuple[Triple, ...]
+    conclusion: Triple
+    rationale: str
+
+
+def rule(id, conditions, result, rationale):
+    return Rule(id, tuple(("?subject", *p) for p in conditions),
+                ("?subject", *result), rationale)
+
+
+RULES = (
+    rule("P.transaction", [("editable", "yes"), ("commit", "explicit"), ("dismiss", "available")],
+         ("principle", "transaction_boundary"), "A dismissible edit with explicit commit is a transaction."),
+    rule("R.isolate", [("principle", "transaction_boundary")],
+         ("requires:draft", "isolated"), "Uncommitted changes must not affect committed state."),
+    rule("R.rollback", [("principle", "transaction_boundary")],
+         ("requires:dismiss", "discard_draft"), "Dismiss restores the last committed state."),
+    rule("R.commit", [("principle", "transaction_boundary")],
+         ("requires:commit", "publish_draft"), "Only explicit commit publishes the draft."),
+    rule("P.record", [("selection", "entity"), ("editable", "yes")],
+         ("principle", "entity_state"), "Editing a selected entity binds its settings to its identity."),
+    rule("R.local", [("principle", "entity_state")],
+         ("requires:state_scope", "entity"), "Editing one entity must not mutate another."),
+    rule("R.restore", [("principle", "entity_state")],
+         ("requires:reselect", "restore_entity_state"), "Reselection restores that entity's settings."),
+    rule("P.exclusive_range", [("selection", "exclusive"), ("operation", "interval"), ("unselected", "scalar")],
+         ("principle", "exclusive_interval_editor"), "Selection changes only the active parameter's editing mode."),
+    rule("R.radio", [("principle", "exclusive_interval_editor")],
+         ("requires:selector", "single_choice"), "Use a mutually exclusive selector."),
+    rule("R.range", [("principle", "exclusive_interval_editor")],
+         ("requires:active_editor", "dual_endpoint"), "Expose both interval endpoints together."),
+    rule("R.scalar", [("principle", "exclusive_interval_editor")],
+         ("requires:inactive_editor", "scalar"), "Non-selected parameters retain scalar inputs."),
+    rule("R.count", [("principle", "exclusive_interval_editor"), ("sampling", "case_count")],
+         ("requires:count_editor", "integer"), "Case count is a discrete quantity."),
+    rule("P.availability", [("principle", "exclusive_interval_editor"), ("availability", "conditional")],
+         ("principle", "selection_validity"), "Selection must remain valid when availability changes."),
+    rule("R.clear", [("principle", "selection_validity")],
+         ("requires:unavailable_selection", "clear"), "Clear or replace a disabled selected parameter."),
+    rule("R.bounds", [("principle", "exclusive_interval_editor"), ("bounds", "unverified")],
+         ("requires:bounds_disclosure", "trial_only"), "Illustrative bounds must not appear authoritative."),
+    rule("P.reference", [("reference", "provided"), ("changes", "explicit_only")],
+         ("principle", "reference_baseline"), "Preserve the reference's structure except authorized changes."),
+    rule("R.reference", [("principle", "reference_baseline")],
+         ("requires:layout", "reference_structure"), "Compare actual regions and hierarchy to the reference."),
+    rule("P.representation", [("visual", "placeholder"), ("entity_type", "?kind")],
+         ("requires:visual_subject", "?kind"), "A placeholder should depict the represented entity type."),
+)
+
+
+def _triples(items):
+    result = set()
+    for item in items:
+        if not isinstance(item, (tuple, list)) or len(item) != 3 or any(not isinstance(x, str) or not x or x.startswith("?") for x in item):
+            raise ValueError("Facts and observations must contain three nonempty literal strings")
+        result.add(tuple(item))
+    return result
+
+
+def _match(pattern, fact, env):
+    env = dict(env)
+    for p, f in zip(pattern, fact):
+        if p.startswith("?"):
+            if p in env and env[p] != f:
+                return None
+            env[p] = f
+        elif p != f:
+            return None
+    return env
+
+
+def infer(facts, rules=RULES):
+    """Compute finite closure; keep one deterministic proof per inferred fact."""
+    initial = _triples(facts)
+    if any(p.startswith("requires:") for _, p, _ in initial):
+        raise ValueError("Requirements must be derived, not supplied as facts")
+    known = set(initial)
+    proofs = {}
+    while True:
+        additions = {}
+        for r in rules:
+            matches = [({}, ())]
+            for pattern in r.premises:
+                matches = [(bound, used + (fact,)) for env, used in matches
+                           for fact in sorted(known) if (bound := _match(pattern, fact, env)) is not None]
+            for env, used in matches:
+                conclusion = tuple(env[x] if x.startswith("?") else x for x in r.conclusion)
+                if conclusion not in known and conclusion not in additions:
+                    additions[conclusion] = {"rule": r.id, "rationale": r.rationale, "premises": used}
+        if not additions:
+            break
+        known.update(additions)
+        proofs.update(additions)
+    return known, proofs
+
+
+def audit(facts, observations, rules=RULES):
+    """Audit independent observations, distinguishing missing, conflict and mismatch."""
+    known, proofs = infer(facts, rules)
+    seen = _triples(observations)
+    def trace(fact):
+        proof = proofs.get(fact)
+        if not proof:
+            return {"fact": fact, "source": "declared_fact"}
+        return {"fact": fact, "rule": proof["rule"], "rationale": proof["rationale"],
+                "premises": [trace(p) for p in proof["premises"]]}
+    requirements = []
+    for subject, pred, expected in sorted(known):
+        if not pred.startswith("requires:"):
+            continue
+        prop = pred.removeprefix("requires:")
+        actual = sorted(v for s, p, v in seen if s == subject and p == prop)
+        alternatives = {v for s, p, v in known if s == subject and p == pred}
+        status = ("requirement_conflict" if len(alternatives) > 1 else
+                  "unobserved" if not actual else "observation_conflict" if len(actual) > 1 else
+                  "pass" if actual == [expected] else "mismatch")
+        requirements.append({"subject": subject, "property": prop, "expected": expected,
+                             "observed": actual, "status": status, "proof": trace((subject, pred, expected))})
+    return {"principles": [trace(f) for f in sorted(known) if f[1] == "principle" and f in proofs],
+            "requirements": requirements, "findings": [r for r in requirements if r["status"] != "pass"]}

@@ -134,7 +134,7 @@ def derive(model: dict) -> list[Obligation]:
             emit("accuracy", cid, subject, "kind", field["kind"], premise)
             if field["kind"] == "number":
                 emit("accuracy", cid, subject, "unit", field["unit"], premise)
-                emit("context", cid, subject, "parts", ["enabled", "start", "end", "count"] if ref in ctx.get("sweep_fields", []) else ["value"], premise)
+                emit("context", cid, subject, "parts", (["select", "value", "start", "end", "count"] if ctx.get("sweep_mode") == "exclusive_interval" else ["enabled", "start", "end", "count"]) if ref in ctx.get("sweep_fields", []) else ["value"], premise)
                 if ref in ctx.get("sweep_fields", []) and field.get("bounds") is None:
                     emit("accuracy", cid, subject, "knowledge", "bounds unknown", premise, "notice")
             if field["kind"] == "choice":
@@ -170,7 +170,7 @@ def synthesize(model: dict) -> dict:
             field = model["fields"][ref]
             node = {k: deepcopy(v) for k,v in field.items() if k != "evidence"}
             if field["kind"] == "number":
-                node["parts"] = ["enabled", "start", "end", "count"] if ref in ctx.get("sweep_fields", []) else ["value"]
+                node["parts"] = (["select", "value", "start", "end", "count"] if ctx.get("sweep_mode") == "exclusive_interval" else ["enabled", "start", "end", "count"]) if ref in ctx.get("sweep_fields", []) else ["value"]
             nodes[f"field:{ref}"] = node
         design["contexts"][cid] = {"nodes": nodes}
     if model.get("presentation"):
