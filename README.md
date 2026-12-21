@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.1
+# FrontReviewer — Principle & Inference Core v0.2
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -20,7 +20,7 @@ Product facts + task and context
      Gate: semantic_pass | conditional | blocked
 ```
 
-## v0.1 executable principles
+## Executable principles
 
 | Principle | Derived contract |
 |---|---|
@@ -30,8 +30,11 @@ Product facts + task and context
 | Consistency | Matching action roles share a semantic style token. |
 | Causality | Available operation declares its effect; the candidate must match it. |
 | Context | Numeric fields in a sweep expose enable/start/end/count rather than a single value. |
+| Adaptability | Dialogs start at content-based size, fit the viewport and allow scrolling; allow resizing when content varies or it is explicitly requested. |
+| Minimality | Internal/scaffolding copy is not exposed; pertinent warnings, instructions, feedback and disclosures remain. |
+| Decision relevance | A collection summary binds task-relevant facts and units to the individual record, with an explicit unknown policy. |
 
-Minimality is currently bounded to excluding irrelevant semantic controls;
+Minimality is currently bounded to excluding irrelevant semantic controls and declared internal copy;
 visual hierarchy, ergonomics, full state reachability, design optimization and
 actual backend effects require future verifiers. Unknown sweep limits produce a
 notice, not invented physical limits. Sample-free data checks are unverified.
@@ -63,6 +66,13 @@ Input evidence is a traceable human-authored premise, not automatically verified
 - `contexts`: identifier -> user goal, required/optional actions and fields,
   optional sweep_fields (subset of required numeric fields).
 - `invariants`: optional declared sum constraints over numeric members.
+- `presentation` (optional, backward-compatible): dialog goals and compact/variable
+  profile with explicit resize preference; copy purpose, audience, context and text;
+  collection summaries with a selection goal and decision field references.
+  The projection is in `design.presentation.nodes`. See `tests/test_presentation.py`
+  for an independent fixture. These contracts must be consumed by the renderer;
+  the engine does not measure actual dialog dimensions or semantically understand
+  arbitrary copy. Unknown data must remain explicitly unknown, not guessed.
 - `design.contexts[context].nodes`: keyed by `action:<id>` or `field:<id>`.
   Each node is a semantic projection; renderers may map it into different controls.
 
@@ -82,8 +92,8 @@ The sole included fixture is fictional and contains no private product documents
 
 ## Roadmap
 
-- v0.2: explicit task/state graph, dependencies, preconditions and transition reachability.
-- v0.3: render-aware verification, visual roles/geometry, input validation and accessibility.
+- v0.2: presentation contracts for adaptable surfaces, purpose-scoped copy and decision summaries (implemented).
+- v0.3: task/state graph, dependencies, preconditions, render-aware verification and accessibility.
 - v0.4: competing designs, cost criteria and repair traces.
 - Later: evidence extraction and assisted model construction; no claim of autonomous
-  screenshot-to-product inference in v0.1.
+  screenshot-to-product inference in v0.2.

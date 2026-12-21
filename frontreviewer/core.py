@@ -12,6 +12,7 @@ from pathlib import Path
 import json
 import math
 from typing import Any
+from .presentation import validate_presentation, derive_presentation, synthesize_presentation
 
 
 class ModelError(ValueError):
@@ -83,6 +84,7 @@ def validate_model(model: dict) -> None:
         for f in sweep:
             if f not in ctx.get("fields", []) or fields[f]["kind"] != "number":
                 raise ModelError(f"{cid}: sweep requires a required numeric field: {f}")
+    validate_presentation(model, ModelError)
     for inv in model.get("invariants", []):
         if inv.get("kind") != "sum":
             raise ModelError("v0.1 supports only sum invariants")
@@ -142,6 +144,14 @@ def derive(model: dict) -> list[Obligation]:
         for inv in model.get("invariants", []):
             if set(inv["members"]) <= set(ctx.get("fields", [])):
                 emit("accuracy", cid, "*", f"sum:{','.join(inv['members'])}", inv, "Declared data invariant")
+    presentation_subjects = []
+    for principle, subject, pred, expected, premise in derive_presentation(model):
+        emit(principle, "__presentation__", subject, pred, expected, premise)
+        if subject not in presentation_subjects:
+            presentation_subjects.append(subject)
+    if model.get("presentation"):
+        emit("purpose", "__presentation__", "*", "allowed_subjects", presentation_subjects,
+             "Declared presentation scope")
     return result
 
 
@@ -163,6 +173,8 @@ def synthesize(model: dict) -> dict:
                 node["parts"] = ["enabled", "start", "end", "count"] if ref in ctx.get("sweep_fields", []) else ["value"]
             nodes[f"field:{ref}"] = node
         design["contexts"][cid] = {"nodes": nodes}
+    if model.get("presentation"):
+        design["presentation"] = synthesize_presentation(model)
     return design
 
 
@@ -174,10 +186,12 @@ def verify(model: dict, design: dict, samples: dict | None = None) -> dict:
     checks = []
     samples = samples or {}
     contexts = design.get("contexts", {})
+    if not model.get("presentation") and design.get("presentation", {}).get("nodes"):
+        findings.append({"id":"presentation:unmodeled","principle":"purpose","severity":"error","message":"Unmodeled presentation controls"})
     for cid in sorted(set(contexts)-set(model["contexts"])):
         findings.append({"id": f"{cid}:unknown", "principle": "purpose", "severity": "error", "message": "Unmodeled context"})
     for o in obligations:
-        nodes = contexts.get(o.context, {}).get("nodes", {})
+        nodes = (design.get("presentation", {}) if o.context == "__presentation__" else contexts.get(o.context, {})).get("nodes", {})
         node = nodes.get(o.subject)
         observed = None
         status = "pass"
