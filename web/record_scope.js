@@ -12,6 +12,12 @@ function inheritedFieldSet(source,record,fields,manual={}){
     }
     return values;
 }
+// Input affordances are not an authorization boundary. Check current
+// identity, visible membership, and origin-specific editable properties.
+function canWriteScopedField(activeId, requestId, visibleIds, allowedFields, field){
+    return typeof activeId==="string" && activeId===requestId &&
+        visibleIds.includes(requestId) && allowedFields.includes(field);
+}
 function reconcileSelection(ids,visibleIds){
     const visible=new Set(visibleIds);
     return new Set([...ids].filter(id=>visible.has(id)));
@@ -27,4 +33,4 @@ function batchTargets(ids,visibleRecords,canChange){
     const blocked=selected.filter(r=>!canChange(r));
     return {selected,blocked,allowed:selected.length>0&&blocked.length===0};
 }
-if(typeof module!=="undefined")module.exports={scopedRecordKey,inheritedFieldSet,reconcileSelection,toggleSelection,batchTargets};
+if(typeof module!=="undefined")module.exports={scopedRecordKey,inheritedFieldSet,canWriteScopedField,reconcileSelection,toggleSelection,batchTargets};

@@ -13,3 +13,9 @@ assert(!batchTargets(set,rows.slice(0,2),r=>r.editable).allowed);
 assert(batchTargets(new Set(["A","HIDDEN"]),rows.slice(0,2),r=>r.editable).allowed);
 assert(!batchTargets(new Set(),rows,r=>r.editable).allowed);
 console.log("PASS: inherited read-only data, blank manual state, scope identity, multi-selection and atomic eligibility");
+
+const {canWriteScopedField}=require("./record_scope");
+assert(canWriteScopedField("manual:A","manual:A",["manual:A"],["mass"],"mass"));
+assert(!canWriteScopedField("catalog:A","manual:A",["catalog:A"],["mass"],"mass"));
+assert(!canWriteScopedField("catalog:A","catalog:A",["catalog:A"],[],"mass"));
+assert(!canWriteScopedField("manual:A","manual:A",[],["mass"],"mass"));

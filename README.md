@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.6
+# FrontReviewer — Principle & Inference Core v0.7
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -229,3 +229,28 @@ python -m unittest discover -s tests -q
 The expression adapter is a bounded renderer, not a full LaTeX editor or
 full computer algebra system. The reasoner operates on explicit semantic
 facts; applying it to a new product still requires a fact/observation adapter.
+
+## v0.7 — authoritative locks, assignment transitions, reference topology
+
+- An authoritative record and an editable local record need visibly distinct
+  controls **and** an origin-aware write guard. Combining authoritative protection
+  with origin-bound identity derives a guard at the state boundary, not just
+  a disabled control in the view. `canWriteScopedField` in `web/record_scope.js` checks the live identity, membership and explicit editable-field policy.
+- A group assignment is one state transition: provide explicit drop surfaces
+  and a keyboard-operable alternative, use the same transition for both,
+  validate the live context/source/destination, and keep entity settings intact.
+  `web/assignment.js` plans that transition independently of the UI; adapters
+  provide the current membership and context. It rejects stale and duplicate
+  moves without mutating data.
+- Reference fidelity includes direct region ownership and sibling order, not
+  only field presence. `compare_topology` compares ordered child inventories,
+  while `compare_spatial_relationships` checks measured relative bounding-box
+  relationships. Missing measurements remain unobserved; do not equate a
+  markup topology pass with a rendered geometry or pixel-fidelity pass.
+- Rule composition derives additional obligations across other group-assignment
+  surfaces and source-protected editors without training on review examples.
+
+```sh
+node web/test_assignment.js
+python -m unittest discover -s tests -q
+```
