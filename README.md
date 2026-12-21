@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.7
+# FrontReviewer — Principle & Inference Core v0.8
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -252,5 +252,35 @@ facts; applying it to a new product still requires a fact/observation adapter.
 
 ```sh
 node web/test_assignment.js
+python -m unittest discover -s tests -q
+```
+
+## v0.8 — source-driven graph topology and in-place input variants
+
+- A derived hierarchy has stable record IDs, explicit source relationships,
+  and one graph representation for every valid root set. An isolated new root
+  does not change the existing edges. A manual record does not acquire catalog
+  descendants or metadata merely by sharing its label. A collision must be
+  explicitly disambiguated or rejected before committing the configuration.
+- `web/hierarchy.js` expands explicit relationships, de-duplicates identities,
+  validates cycles and dangling edges, surfaces ambiguous labels, and computes
+  bounded non-overlapping node positions. Its optional reference anchors are
+  applied to compatible connected components; unrelated components are placed
+  separately. Anchors are data, not a special-case renderer. This is a bounded
+  layered layout for hierarchical graphs, not a general-purpose crossing-free
+  network router.
+- Different entry modes of one semantic field occupy one slot. Replace the
+  choice editor with a text editor, transfer focus, and provide a reversible
+  path to the choice mode rather than stacking redundant editors.
+- Collection feedback belongs with the collection: a volatile batch count is a
+  table footer, leaving the action toolbar stable. The table-scoped rule is
+  inferred from a table-backed batch action and selection-count feedback.
+- Test the *change* to the input root set, not just the default screenshot:
+  adding an independent root preserves prior anchored components, removal
+  excludes stale nodes and edges, and a manual/catalog label collision cannot
+  overwrite the authoritative record.
+
+```sh
+node web/test_hierarchy.js
 python -m unittest discover -s tests -q
 ```
