@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.8
+# FrontReviewer — Principle & Inference Core v0.9
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -283,4 +283,57 @@ python -m unittest discover -s tests -q
 ```sh
 node web/test_hierarchy.js
 python -m unittest discover -s tests -q
+```
+
+
+## v0.9 — active-value contracts, entity-scoped drafts and truthful summaries
+
+A form's semantic validation and its visible controls must use the same
+active model. A record collection is not a collection of hard-coded input
+slots. Attach value constraints to fields and use a collection invariant:
+
+```json
+{
+  "kind": "collection_sum",
+  "collection": "parts",
+  "property": "weight",
+  "target": 100,
+  "tolerance": 0.001
+}
+```
+
+Declare the collection field's `validation.items` schemas, optional
+`min_items` and `unique_by`. Numeric contracts support finite values, bounds,
+exclusive limits and integer counts. Contexts opt in with
+`validate_values: true` and may declare `field_conditions`, for example
+`{"rate":{"field":"enabled","equals":true}}`. The runtime sample contains
+the actual active values, including a variable-length collection of records.
+For an exclusive interval, provide
+`"sweep":{"field":"level","start":1,"end":10,"count":3}`; validate the
+endpoints instead of the selected field's inactive scalar. A missing sample
+is unverified, not a pass. Unknown domain bounds remain unresolved.
+
+- `frontreviewer.value_validation` and `web/value_validation.js` implement
+  the same declarative contract; shared synthetic fixtures test both runtimes.
+- `web/configuration_state.js` supplies clone-isolated pending drafts and
+  scalar/interval/inactive/unknown decision-value formatting. The adapter
+  owns commit, navigation, and persistence; it must explicitly retain or
+  confirm discard of pending drafts.
+- New rules derive draft scope and continuity, active-value integrity,
+  all-live-member aggregation, and representation-aware decision summaries.
+  Further derived review rules check exact integer representation,
+  visibility of the selection after creation in filtered collections, and
+  agreement between aggregate feedback and per-member validation.
+
+The audit rules demand observations; they do not guarantee the UI meets
+these obligations. In this version, the numeric contract checks integrality
+but not lossless integer precision beyond IEEE-754 safe range. Adapters
+should test that boundary; the rule reports a mismatch when loss is observed.
+No fixed application-specific count cap or unverified operational range is
+invented.
+
+```bash
+python -m unittest discover -s tests -q
+node web/test_value_validation.js
+node web/test_configuration_state.js
 ```

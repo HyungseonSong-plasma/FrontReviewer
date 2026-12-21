@@ -1,0 +1,19 @@
+/* Scoped drafts are isolated from committed records and from other entities. */
+function createScopedDraftStore(){
+ const drafts=new Map();
+ return {has:key=>drafts.has(key),get:key=>drafts.has(key)?structuredClone(drafts.get(key)):null,
+  set:(key,value)=>drafts.set(key,structuredClone(value)),delete:key=>drafts.delete(key)}
+}
+function decisionValue(value,{active=true,interval=null}={}){
+ if(active===false)return {kind:"inactive"};
+ if(interval)return {kind:"interval",start:interval.start,end:interval.end,count:interval.count};
+ if(value==null||value==="")return {kind:"unknown"};
+ return {kind:"scalar",value}
+}
+function formatDecisionValue(v,unit=""){
+ const suffix=unit?" "+unit:"";
+ if(v.kind==="inactive")return "Inactive";
+ if(v.kind==="unknown")return "—";
+ return (v.kind==="interval"?v.start+"–"+v.end:v.value)+suffix
+}
+if(typeof module!=="undefined")module.exports={createScopedDraftStore,decisionValue,formatDecisionValue};

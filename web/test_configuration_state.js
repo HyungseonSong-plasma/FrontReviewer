@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict");
+const {createScopedDraftStore,decisionValue,formatDecisionValue}=require("./configuration_state");
+const s=createScopedDraftStore(),a={mode:"interval",value:{start:10,end:20}};
+s.set("A",a);a.value.end=40;
+assert.equal(s.get("A").value.end,20);
+let d=s.get("A");d.value.start=0;assert.equal(s.get("A").value.start,10);
+assert.equal(s.get("B"),null);s.set("B",{mode:"scalar"});s.delete("A");assert.equal(s.has("B"),true);assert.equal(s.has("A"),false);
+assert.equal(formatDecisionValue(decisionValue(5,{interval:{start:10,end:20,count:3}}),"u"),"10–20 u");
+assert.equal(formatDecisionValue(decisionValue(5,{active:false,interval:{start:10,end:20}}),"u"),"Inactive");
+assert.equal(formatDecisionValue(decisionValue(0),"u"),"0 u");
+assert.equal(formatDecisionValue(decisionValue(null),"u"),"—");
+console.log("PASS scoped draft cloning and decision summaries");

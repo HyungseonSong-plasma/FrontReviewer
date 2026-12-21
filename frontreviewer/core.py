@@ -13,6 +13,7 @@ import json
 import math
 from typing import Any
 from .presentation import validate_presentation, derive_presentation, synthesize_presentation
+from .value_validation import validate_context_values, collection_sum
 
 
 class ModelError(ValueError):
@@ -85,19 +86,43 @@ def validate_model(model: dict) -> None:
             if f not in ctx.get("fields", []) or fields[f]["kind"] != "number":
                 raise ModelError(f"{cid}: sweep requires a required numeric field: {f}")
     validate_presentation(model, ModelError)
+    for cid, ctx in contexts.items():
+        if "validate_values" in ctx and not isinstance(ctx["validate_values"],bool):
+            raise ModelError(f"{cid}: validate_values must be boolean")
+        for fid, cond in ctx.get("field_conditions",{}).items():
+            if fid not in ctx.get("fields",[])+ctx.get("optional_fields",[]) or not isinstance(cond,dict) or cond.get("field") not in ctx.get("fields",[]) or "equals" not in cond:
+                raise ModelError(f"{cid}: invalid field condition {fid}")
+    for fid, field in fields.items():
+        if "validation" not in field:continue
+        spec=field["validation"]
+        if not isinstance(spec,dict):raise ModelError(f"{fid}: invalid validation schema")
+        def validate_spec(spec,kind):
+            for k in ("min","max"):
+                if k in spec and (not isinstance(spec[k],(int,float)) or isinstance(spec[k],bool) or not math.isfinite(spec[k])):raise ModelError(f"{fid}: invalid {k}")
+            if "min" in spec and "max" in spec and spec["min"]>spec["max"]:raise ModelError(f"{fid}: inverted validation bounds")
+            if kind=="collection":
+                items=spec.get("items")
+                if not isinstance(items,dict) or not items:raise ModelError(f"{fid}: collection validation requires item fields")
+                if not isinstance(spec.get("min_items",0),int) or isinstance(spec.get("min_items",0),bool) or spec.get("min_items",0)<0:raise ModelError(f"{fid}: invalid min_items")
+                if not isinstance(spec.get("unique_by",[]),list) or any(k not in items for k in spec.get("unique_by",[])):raise ModelError(f"{fid}: invalid unique_by")
+                for info in items.values():
+                    if not isinstance(info,dict) or info.get("kind") not in {"number","text","choice","boolean"}:raise ModelError(f"{fid}: invalid item schema")
+                    if info["kind"]=="choice" and not info.get("choices"):raise ModelError(f"{fid}: missing item choices")
+                    validate_spec(info,info["kind"])
+        validate_spec(spec,field["kind"])
     for inv in model.get("invariants", []):
-        if inv.get("kind") != "sum":
-            raise ModelError("v0.1 supports only sum invariants")
-        members = inv.get("members", [])
-        if not members:
-            raise ModelError("Sum invariant requires members")
-        _unique(members, "sum members")
-        if set(members) - set(fields) or any(fields[m]["kind"] != "number" for m in members):
-            raise ModelError("Sum invariant must reference declared numeric fields")
-        if not isinstance(inv.get("target"), (int, float)) or not math.isfinite(inv["target"]):
-            raise ModelError("Sum target must be finite")
-        if not isinstance(inv.get("tolerance", 1e-6), (int,float)) or not math.isfinite(inv.get("tolerance", 1e-6)) or inv.get("tolerance", 1e-6) < 0:
-            raise ModelError("Sum tolerance must be finite and nonnegative")
+        if inv.get("kind")=="sum":
+            members = inv.get("members", [])
+            if not members:raise ModelError("Sum invariant requires members")
+            _unique(members, "sum members")
+            if set(members)-set(fields) or any(fields[m]["kind"]!="number" for m in members):raise ModelError("Sum invariant must reference declared numeric fields")
+        elif inv.get("kind")=="collection_sum":
+            collection=fields.get(inv.get("collection"),{})
+            prop=collection.get("validation",{}).get("items",{}).get(inv.get("property"),{})
+            if collection.get("kind")!="collection" or prop.get("kind")!="number":raise ModelError("Collection sum requires a declared numeric item property")
+        else:raise ModelError("Unsupported invariant kind")
+        if not isinstance(inv.get("target"), (int, float)) or isinstance(inv["target"],bool) or not math.isfinite(inv["target"]):raise ModelError("Sum target must be finite")
+        if not isinstance(inv.get("tolerance", 1e-6), (int,float)) or not math.isfinite(inv.get("tolerance", 1e-6)) or inv.get("tolerance", 1e-6) < 0:raise ModelError("Sum tolerance must be finite and nonnegative")
 
 
 def derive(model: dict) -> list[Obligation]:
@@ -141,9 +166,13 @@ def derive(model: dict) -> list[Obligation]:
                 emit("accuracy", cid, subject, "choices", field["choices"], premise)
         allowed = [f"action:{r}" for r in ctx.get("actions", []) + ctx.get("optional_actions", [])] + [f"field:{r}" for r in ctx.get("fields", []) + ctx.get("optional_fields", [])]
         emit("purpose", cid, "*", "allowed_subjects", allowed, f"Declared scope of goal: {ctx['goal']}")
+        if ctx.get("validate_values"):
+            emit("accuracy",cid,"*","values_valid","valid","Declared value contracts and active contextual fields")
         for inv in model.get("invariants", []):
-            if set(inv["members"]) <= set(ctx.get("fields", [])):
+            if inv["kind"]=="sum" and set(inv["members"]) <= set(ctx.get("fields", [])):
                 emit("accuracy", cid, "*", f"sum:{','.join(inv['members'])}", inv, "Declared data invariant")
+            elif inv["kind"]=="collection_sum" and inv["collection"] in ctx.get("fields",[]):
+                emit("accuracy",cid,"*",f"collection_sum:{inv['collection']}:{inv['property']}",inv,"Sum over all current collection records")
     presentation_subjects = []
     for principle, subject, pred, expected, premise in derive_presentation(model):
         emit(principle, "__presentation__", subject, pred, expected, premise, "notice" if pred=="knowledge" else "error")
@@ -206,10 +235,24 @@ def verify(model: dict, design: dict, samples: dict | None = None) -> dict:
         elif o.predicate == "feasible":
             observed = False
             status = "unresolved"
+        elif o.predicate=="values_valid":
+            if o.context not in samples:status="unverified"
+            else:
+                issues=validate_context_values(model,o.context,samples[o.context],include_sums=False)
+                observed=issues if issues else "valid"
+                status="fail" if issues else "pass"
+        elif o.predicate.startswith("collection_sum:"):
+            values=samples.get(o.context,{})
+            key=o.expected["collection"]
+            if o.context not in samples:status="unverified"
+            elif not isinstance(values,dict) or key not in values:status="fail"
+            else:
+                observed=collection_sum(values[key],o.expected["property"])
+                status="pass" if observed is not None and math.isclose(observed,o.expected["target"],rel_tol=0,abs_tol=o.expected.get("tolerance",1e-6)) else "fail"
         elif o.predicate.startswith("sum:"):
             members = o.expected["members"]
             values = samples.get(o.context, {})
-            xs = [values.get(m) for m in members]
+            xs = [values.get(m) for m in members] if isinstance(values,dict) else [None]
             if any(not isinstance(x, (int,float)) or isinstance(x,bool) or not math.isfinite(x) for x in xs):
                 status = "unverified"
             else:
