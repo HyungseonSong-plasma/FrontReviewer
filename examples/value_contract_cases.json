@@ -3,35 +3,486 @@
     "schema_version": 1,
     "operations": {},
     "fields": {
-      "enabled": {"label":"Enable optional subsystem","kind":"boolean","source":"input","evidence":"synthetic","validation":{}},
-      "level": {"label":"Level","kind":"number","source":"input","evidence":"synthetic","unit":"u","validation":{"min":0,"exclusive_min":true}},
-      "rate": {"label":"Rate","kind":"number","source":"input","evidence":"synthetic","unit":"u","validation":{"min":0}},
-      "parts": {"label":"Components","kind":"collection","source":"input","evidence":"synthetic","validation":{"min_items":1,"items":{"name":{"kind":"text"},"weight":{"kind":"number","min":0,"max":100}},"unique_by":["name"]}}
+      "enabled": {
+        "label": "Enable optional subsystem",
+        "kind": "boolean",
+        "source": "input",
+        "evidence": "synthetic",
+        "validation": {}
+      },
+      "level": {
+        "label": "Level",
+        "kind": "number",
+        "source": "input",
+        "evidence": "synthetic",
+        "unit": "u",
+        "validation": {
+          "min": 0,
+          "exclusive_min": true
+        }
+      },
+      "rate": {
+        "label": "Rate",
+        "kind": "number",
+        "source": "input",
+        "evidence": "synthetic",
+        "unit": "u",
+        "validation": {
+          "min": 0
+        }
+      },
+      "parts": {
+        "label": "Components",
+        "kind": "collection",
+        "source": "input",
+        "evidence": "synthetic",
+        "validation": {
+          "min_items": 1,
+          "items": {
+            "name": {
+              "kind": "text"
+            },
+            "weight": {
+              "kind": "number",
+              "min": 0,
+              "max": 100
+            }
+          },
+          "unique_by": [
+            "name"
+          ]
+        }
+      }
     },
     "contexts": {
-      "single":{"goal":"Configure","fields":["enabled","level","rate","parts"],"validate_values":true,"field_conditions":{"rate":{"field":"enabled","equals":true}}},
-      "interval":{"goal":"Configure interval","fields":["enabled","level","rate","parts"],"validate_values":true,"field_conditions":{"rate":{"field":"enabled","equals":true}},"sweep_mode":"exclusive_interval","sweep_fields":["level","rate"]}
+      "single": {
+        "goal": "Configure",
+        "fields": [
+          "enabled",
+          "level",
+          "rate",
+          "parts"
+        ],
+        "validate_values": true,
+        "field_conditions": {
+          "rate": {
+            "field": "enabled",
+            "equals": true
+          }
+        }
+      },
+      "interval": {
+        "goal": "Configure interval",
+        "fields": [
+          "enabled",
+          "level",
+          "rate",
+          "parts"
+        ],
+        "validate_values": true,
+        "field_conditions": {
+          "rate": {
+            "field": "enabled",
+            "equals": true
+          }
+        },
+        "sweep_mode": "exclusive_interval",
+        "sweep_fields": [
+          "level",
+          "rate"
+        ]
+      }
     },
-    "invariants":[{"kind":"collection_sum","collection":"parts","property":"weight","target":100,"tolerance":0.001}]
+    "invariants": [
+      {
+        "kind": "collection_sum",
+        "collection": "parts",
+        "property": "weight",
+        "target": 100,
+        "tolerance": 0.001
+      }
+    ]
   },
-  "base":{"enabled":true,"level":10,"rate":0,"parts":[{"name":"A","weight":60},{"name":"B","weight":20},{"name":"C","weight":20}]},
-  "cases":[
-    {"name":"three records","context":"single","patch":{},"codes":[]},
-    {"name":"one record","context":"single","patch":{"parts":[{"name":"A","weight":100}]},"codes":[]},
-    {"name":"four records","context":"single","patch":{"parts":[{"name":"A","weight":20},{"name":"B","weight":20},{"name":"C","weight":30},{"name":"D","weight":30}]},"codes":[]},
-    {"name":"bad sum","context":"single","patch":{"parts":[{"name":"A","weight":80}]},"codes":["sum"]},
-    {"name":"negative and out of bounds","context":"single","patch":{"parts":[{"name":"A","weight":-1},{"name":"B","weight":101}]},"codes":["minimum","maximum"]},
-    {"name":"trimmed duplicate","context":"single","patch":{"parts":[{"name":"A","weight":50},{"name":" A ","weight":50}]},"codes":["duplicate"]},
-    {"name":"blank is not zero","context":"single","patch":{"level":" "},"codes":["required"]},
-    {"name":"no infinite values","context":"single","patch":{"level":"1e999"},"codes":["number"]},
-    {"name":"no bool conversion","context":"single","patch":{"level":true},"codes":["number"]},
-    {"name":"strict min","context":"single","patch":{"level":0},"codes":["minimum"]},
-    {"name":"inactive value","context":"single","patch":{"enabled":false,"rate":""},"codes":[]},
-    {"name":"active value required","context":"single","patch":{"rate":""},"codes":["required"]},
-    {"name":"interval replaces scalar","context":"interval","patch":{"level":"","sweep":{"field":"level","start":1,"end":10,"count":3}},"codes":[]},
-    {"name":"inactive interval rejected","context":"interval","patch":{"enabled":false,"sweep":{"field":"rate","start":1,"end":10,"count":3}},"codes":["selection"]},
-    {"name":"interval endpoint order","context":"interval","patch":{"sweep":{"field":"level","start":10,"end":1,"count":3}},"codes":["interval_order"]},
-    {"name":"interval count integer","context":"interval","patch":{"sweep":{"field":"level","start":1,"end":10,"count":2.5}},"codes":["integer"]},
-    {"name":"interval end required","context":"interval","patch":{"sweep":{"field":"level","start":1,"end":"","count":2}},"codes":["required"]}
+  "base": {
+    "enabled": true,
+    "level": 10,
+    "rate": 0,
+    "parts": [
+      {
+        "name": "A",
+        "weight": 60
+      },
+      {
+        "name": "B",
+        "weight": 20
+      },
+      {
+        "name": "C",
+        "weight": 20
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "three records",
+      "context": "single",
+      "patch": {},
+      "codes": []
+    },
+    {
+      "name": "one record",
+      "context": "single",
+      "patch": {
+        "parts": [
+          {
+            "name": "A",
+            "weight": 100
+          }
+        ]
+      },
+      "codes": []
+    },
+    {
+      "name": "four records",
+      "context": "single",
+      "patch": {
+        "parts": [
+          {
+            "name": "A",
+            "weight": 20
+          },
+          {
+            "name": "B",
+            "weight": 20
+          },
+          {
+            "name": "C",
+            "weight": 30
+          },
+          {
+            "name": "D",
+            "weight": 30
+          }
+        ]
+      },
+      "codes": []
+    },
+    {
+      "name": "bad sum",
+      "context": "single",
+      "patch": {
+        "parts": [
+          {
+            "name": "A",
+            "weight": 80
+          }
+        ]
+      },
+      "codes": [
+        "sum"
+      ]
+    },
+    {
+      "name": "negative and out of bounds",
+      "context": "single",
+      "patch": {
+        "parts": [
+          {
+            "name": "A",
+            "weight": -1
+          },
+          {
+            "name": "B",
+            "weight": 101
+          }
+        ]
+      },
+      "codes": [
+        "minimum",
+        "maximum"
+      ]
+    },
+    {
+      "name": "trimmed duplicate",
+      "context": "single",
+      "patch": {
+        "parts": [
+          {
+            "name": "A",
+            "weight": 50
+          },
+          {
+            "name": " A ",
+            "weight": 50
+          }
+        ]
+      },
+      "codes": [
+        "duplicate"
+      ]
+    },
+    {
+      "name": "blank is not zero",
+      "context": "single",
+      "patch": {
+        "level": " "
+      },
+      "codes": [
+        "required"
+      ]
+    },
+    {
+      "name": "no infinite values",
+      "context": "single",
+      "patch": {
+        "level": "1e999"
+      },
+      "codes": [
+        "number"
+      ]
+    },
+    {
+      "name": "no bool conversion",
+      "context": "single",
+      "patch": {
+        "level": true
+      },
+      "codes": [
+        "number"
+      ]
+    },
+    {
+      "name": "strict min",
+      "context": "single",
+      "patch": {
+        "level": 0
+      },
+      "codes": [
+        "minimum"
+      ]
+    },
+    {
+      "name": "inactive value",
+      "context": "single",
+      "patch": {
+        "enabled": false,
+        "rate": ""
+      },
+      "codes": []
+    },
+    {
+      "name": "active value required",
+      "context": "single",
+      "patch": {
+        "rate": ""
+      },
+      "codes": [
+        "required"
+      ]
+    },
+    {
+      "name": "interval replaces scalar",
+      "context": "interval",
+      "patch": {
+        "level": "",
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": 3
+        }
+      },
+      "codes": []
+    },
+    {
+      "name": "inactive interval rejected",
+      "context": "interval",
+      "patch": {
+        "enabled": false,
+        "sweep": {
+          "field": "rate",
+          "start": 1,
+          "end": 10,
+          "count": 3
+        }
+      },
+      "codes": [
+        "selection"
+      ]
+    },
+    {
+      "name": "interval endpoint order",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 10,
+          "end": 1,
+          "count": 3
+        }
+      },
+      "codes": [
+        "interval_order"
+      ]
+    },
+    {
+      "name": "interval count integer",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": 2.5
+        }
+      },
+      "codes": [
+        "integer"
+      ]
+    },
+    {
+      "name": "interval end required",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": "",
+          "count": 2
+        }
+      },
+      "codes": [
+        "required"
+      ]
+    },
+    {
+      "name": "maximum portable integer",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "9007199254740991"
+        }
+      },
+      "codes": []
+    },
+    {
+      "name": "unsafe integer",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "9007199254740993"
+        }
+      },
+      "codes": [
+        "integer_precision"
+      ]
+    },
+    {
+      "name": "fraction rounded to integer",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "2.0000000000000001"
+        }
+      },
+      "codes": [
+        "integer"
+      ]
+    },
+    {
+      "name": "underflow fraction",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "1e-1000"
+        }
+      },
+      "codes": [
+        "integer"
+      ]
+    },
+    {
+      "name": "integer in exponent form",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "2.50e2"
+        }
+      },
+      "codes": []
+    },
+    {
+      "name": "scaled exponent is fractional",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "2.50e-1"
+        }
+      },
+      "codes": [
+        "integer"
+      ]
+    },
+    {
+      "name": "integer numeric value outside safe range",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": 9007199254740992
+        }
+      },
+      "codes": [
+        "integer_precision"
+      ]
+    },
+    {
+      "name": "leading and trailing zeros",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "0002.000"
+        }
+      },
+      "codes": []
+    },
+    {
+      "name": "at boundary with fractional tail",
+      "context": "interval",
+      "patch": {
+        "sweep": {
+          "field": "level",
+          "start": 1,
+          "end": 10,
+          "count": "9007199254740991.1"
+        }
+      },
+      "codes": [
+        "integer"
+      ]
+    }
   ]
 }

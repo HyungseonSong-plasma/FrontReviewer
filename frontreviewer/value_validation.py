@@ -2,6 +2,7 @@
 import math
 import re
 import json
+from decimal import Decimal, InvalidOperation
 
 _NUMBER = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$", re.ASCII)
 
@@ -21,6 +22,27 @@ def finite_number(value):
     return value if math.isfinite(value) else None
 
 
+MAX_SAFE_INTEGER = 2**53 - 1
+
+def integer_issue(value, number):
+    """Portable exact-integer contract for browser/JSON numeric values.
+    Inspect strings before rounding can erase fractional digits.
+    Already parsed numeric values cannot recover the original spelling.
+    """
+    if isinstance(value, str):
+        try:
+            exact = Decimal(value.strip())
+            if exact != exact.to_integral_value(): return "integer"
+            if abs(exact) > MAX_SAFE_INTEGER: return "integer_precision"
+        except (InvalidOperation, OverflowError, ValueError):
+            return "integer_precision"
+    elif not number.is_integer():
+        return "integer"
+    elif abs(number) > MAX_SAFE_INTEGER:
+        return "integer_precision"
+    return None
+
+
 def validate_value(value, schema, path):
     """Return machine-readable issues. Blank strings never coerce to zero."""
     kind = schema.get("kind")
@@ -32,7 +54,9 @@ def validate_value(value, schema, path):
     if kind=="number":
         n=finite_number(value)
         if n is None:return issue("number")
-        if schema.get("integer") and not n.is_integer():return issue("integer")
+        if schema.get("integer"):
+            problem=integer_issue(value,n)
+            if problem:return issue(problem)
         if "min" in schema and (n<schema["min"] or (schema.get("exclusive_min") and n==schema["min"])):return issue("minimum")
         if "max" in schema and (n>schema["max"] or (schema.get("exclusive_max") and n==schema["max"])):return issue("maximum")
     elif kind=="text" and not isinstance(value,str):

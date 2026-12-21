@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.9
+# FrontReviewer — Principle & Inference Core v0.10
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -326,8 +326,8 @@ is unverified, not a pass. Unknown domain bounds remain unresolved.
   agreement between aggregate feedback and per-member validation.
 
 The audit rules demand observations; they do not guarantee the UI meets
-these obligations. In this version, the numeric contract checks integrality
-but not lossless integer precision beyond IEEE-754 safe range. Adapters
+these obligations. In v0.9, the numeric contract checked integrality
+but not lossless integer precision beyond IEEE-754 safe range. Adapters at that version
 should test that boundary; the rule reports a mismatch when loss is observed.
 No fixed application-specific count cap or unverified operational range is
 invented.
@@ -337,3 +337,49 @@ python -m unittest discover -s tests -q
 node web/test_value_validation.js
 node web/test_configuration_state.js
 ```
+
+
+## v0.10 — exact counts, step grids, feedback and differential audits
+
+- For integer schemas, the validator inspects the original decimal string
+  before floating-point conversion can erase fractional digits. It rejects
+  values outside the portable safe-integer range, including counts used in
+  interval editors. This is a representation constraint, not an operational
+  capacity limit. A numeric value already rounded by another system cannot
+  reveal its original spelling; retain raw input until validation.
+- `web/interval_grid.js` converts bounded decimal increments into integer
+  ticks and normalizes endpoint edits on one shared grid. One tick must
+  separate the endpoints. Grids that cannot be represented safely are rejected;
+  bounds still require authoritative evidence.
+- `collectionFeedback` uses the same member and aggregate constraints as
+  the commit gate to derive validity, member issues, sum issues and a total.
+  An incomplete numeric collection returns an unknown total rather than
+  treating missing input as zero.
+- `filterForSelection` retains a matching search filter and clears a filter
+  that would hide a newly selected record. The adapter remains responsible
+  for rendering the selection and documenting state after deletion.
+- New principles derive obligations for step-consistent display, replacement
+  selection after deletion, visible commit ownership, own-key-safe identity,
+  actionable field-level error feedback, and known action preconditions.
+
+### Independent differential validation
+
+`frontreviewer.runtime_probe` executes identical structured cases in Python
+and JavaScript and compares the actual typed results. It accepts value,
+condition and context probes, keeps the evidence for both runtimes, and
+can act as a strict release gate:
+
+```bash
+python -m unittest discover -s tests -q
+node web/test_value_validation.js
+node web/test_interval_grid.js
+python -m frontreviewer.runtime_probe examples/runtime_parity_cases.json
+python -m frontreviewer.runtime_probe examples/runtime_parity_cases.json --strict
+```
+
+The five example probes currently expose three known mismatches: numeric
+choices incorrectly match boolean values in Python (in both directions),
+and comparing JSON numbers of equivalent magnitude in a field condition
+can differ between Python and JavaScript. The strict command therefore
+returns nonzero in v0.10. These are evidence-backed next-cycle findings,
+not a claim of complete parity. The ordinary and unsafe integer probes agree.

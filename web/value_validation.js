@@ -3,12 +3,25 @@ function finiteNumber(value){
  if(typeof value==="string"){value=value.trim();if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))return null;value=Number(value)}
  return typeof value==="number"&&Number.isFinite(value)?value:null
 }
+// Check the decimal spelling before Number() rounds away fractional digits.
+function integerIssue(value,n){
+ if(typeof value==="string"){
+  const m=value.trim().match(/^[+-]?(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/);
+  if(!m)return "integer";
+  const digits=(m[1]+(m[2]||"")).replace(/^0+/,"");
+  if(digits){
+   const places=(m[2]||"").length-Number(m[3]||0);
+   if(places>0&& (places>digits.length||/[1-9]/.test(digits.slice(-places))))return "integer";
+  }
+ }else if(!Number.isInteger(n))return "integer";
+ return Number.isSafeInteger(n)?null:"integer_precision"
+}
 function validateValue(value,schema,path){
  const issue=code=>[{path,code}],kind=schema.kind;
  if(value==null||(typeof value==="string"&&!value.trim()))return schema.required!==false?issue("required"):[];
  if(kind==="number"){
   const n=finiteNumber(value);if(n===null)return issue("number");
-  if(schema.integer&&!Number.isInteger(n))return issue("integer");
+  if(schema.integer){const problem=integerIssue(value,n);if(problem)return issue(problem)}
   if(Object.hasOwn(schema,"min")&&(n<schema.min||(schema.exclusive_min&&n===schema.min)))return issue("minimum");
   if(Object.hasOwn(schema,"max")&&(n>schema.max||(schema.exclusive_max&&n===schema.max)))return issue("maximum")
  }else if(kind==="text"&&typeof value!=="string")return issue("text");
@@ -28,6 +41,12 @@ function collectionSum(rows,field){
  if(!Array.isArray(rows))return null;
  let sum=0;for(const r of rows){const x=finiteNumber(r?.[field]);if(x===null)return null;sum+=x}
  return Number.isFinite(sum)?sum:null
+}
+function collectionFeedback(rows,schema,{property,target,tolerance=1e-6},path){
+ const memberIssues=validateValue(rows,schema,path);
+ const total=collectionSum(rows,property);
+ const sumIssues=total===null||Math.abs(total-target)>tolerance?[{path,code:"sum",expected:target,observed:total}]:[];
+ return {valid:!memberIssues.length&&!sumIssues.length,total,memberIssues,sumIssues,issues:[...memberIssues,...sumIssues]}
 }
 function fieldActive(context,field,sample){const c=context.field_conditions?.[field];return !c||sample[c.field]===c.equals}
 function fieldSchema(field){
@@ -58,4 +77,4 @@ function validateContextValues(model,cid,sample,includeSums=true){
  }
  return issues
 }
-if(typeof module!=="undefined")module.exports={finiteNumber,validateValue,collectionSum,fieldActive,validateContextValues};
+if(typeof module!=="undefined")module.exports={finiteNumber,validateValue,collectionSum,collectionFeedback,fieldActive,validateContextValues};

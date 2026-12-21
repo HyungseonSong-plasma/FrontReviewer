@@ -10,3 +10,7 @@ assert.equal(formatDecisionValue(decisionValue(5,{active:false,interval:{start:1
 assert.equal(formatDecisionValue(decisionValue(0),"u"),"0 u");
 assert.equal(formatDecisionValue(decisionValue(null),"u"),"—");
 console.log("PASS scoped draft cloning and decision summaries");
+const {filterForSelection}=require("./configuration_state");
+assert.equal(filterForSelection("Fresh Record","old"),"");
+assert.equal(filterForSelection("Fresh Record","fresh"),"fresh");
+assert.equal(filterForSelection("Fresh Record",""),"");

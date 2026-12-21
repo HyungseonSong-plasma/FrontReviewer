@@ -16,4 +16,7 @@ function formatDecisionValue(v,unit=""){
  if(v.kind==="unknown")return "—";
  return (v.kind==="interval"?v.start+"–"+v.end:v.value)+suffix
 }
-if(typeof module!=="undefined")module.exports={createScopedDraftStore,decisionValue,formatDecisionValue};
+// Retain useful filters; reveal a newly selected record that would be hidden.
+function matchesTextFilter(label,filter){return String(label).toLowerCase().includes(String(filter).toLowerCase())}
+function filterForSelection(label,filter){return matchesTextFilter(label,filter)?filter:""}
+if(typeof module!=="undefined")module.exports={createScopedDraftStore,decisionValue,formatDecisionValue,matchesTextFilter,filterForSelection};

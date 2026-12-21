@@ -1,0 +1,7 @@
+[
+  {"name":"ordinary integer","kind":"value","value":"3","schema":{"kind":"number","integer":true,"min":2}},
+  {"name":"unsafe integer","kind":"value","value":"9007199254740993","schema":{"kind":"number","integer":true}},
+  {"name":"boolean versus numeric choice","kind":"value","value":true,"schema":{"kind":"choice","choices":[1,2]}},
+  {"name":"numeric versus boolean choice","kind":"value","value":1,"schema":{"kind":"choice","choices":[true,false]}},
+  {"name":"numeric condition equality","kind":"condition","context":{"field_conditions":{"value":{"field":"enabled","equals":1}}},"field":"value","sample":{"enabled":1.0}}
+]
