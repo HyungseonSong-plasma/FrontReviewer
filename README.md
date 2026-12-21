@@ -153,3 +153,13 @@ The adapter must inspect the actual candidate and provide observations. A passin
 semantic audit is not proof of visual equivalence, runtime behavior, or backend
 correctness. Test those separately. Review corrections, propagated obligations,
 and speculative/unknown findings should be tracked separately.
+
+### Generalized principle candidates
+
+`compose_rules()` proposes reusable implications by substituting an upstream
+conclusion into a downstream premise while retaining the prerequisites and both
+rule IDs. These are candidates, not automatically activated rules, and strict
+pattern matching is deliberately conservative. Separately, combining a
+transaction boundary with entity-local state derives an entity transaction:
+commit must target the entity originally opened even if the selection changes.
+This catches a new class of defects without collecting another review.

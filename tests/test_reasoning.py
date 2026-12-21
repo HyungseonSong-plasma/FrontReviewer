@@ -1,5 +1,5 @@
 import unittest
-from frontreviewer import infer, audit
+from frontreviewer import infer, audit, compose_rules
 
 class ReasoningTests(unittest.TestCase):
     def test_chain_and_scope(self):
@@ -34,3 +34,16 @@ class ReasoningTests(unittest.TestCase):
         f = [("row","selection","entity"),("row","editable","yes")]
         r = audit(f,[("row","state_scope","entity")])
         self.assertEqual([x["status"] for x in r["requirements"]],["unobserved","pass"])
+    def test_composed_generalized_candidates(self):
+        candidates = compose_rules()
+        c = next(r for r in candidates if r["id"] == "P.transaction+R.isolate")
+        self.assertEqual(c["status"],"candidate")
+        self.assertEqual(len(c["premises"]),3)
+        self.assertEqual(c["conclusion"],("?subject","requires:draft","isolated"))
+    def test_interaction_between_principles(self):
+        facts = [("editor",p,v) for p,v in [("editable","yes"),("commit","explicit"),("dismiss","available"),("selection","entity")]]
+        r = audit(facts,[("editor","commit_target","current_selection")])
+        finding = next(x for x in r["findings"] if x["property"]=="commit_target")
+        self.assertEqual(finding["status"],"mismatch")
+        self.assertEqual(finding["proof"]["premises"][0]["rule"],"P.entity_transaction")
+        self.assertEqual(len(finding["proof"]["premises"][0]["premises"]),2)

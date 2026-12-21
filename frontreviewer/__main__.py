@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 from .core import load_model, synthesize, verify
-from .reasoning import audit
+from .reasoning import audit, compose_rules
 
 def main():
     parser = argparse.ArgumentParser(description="Derive and check a semantic interface contract.")
@@ -22,6 +22,7 @@ def main():
     if args.reasoning:
         evidence = json.loads(Path(args.reasoning).read_text())
         derived = audit(evidence["facts"], evidence["observations"])
+        derived["rule_candidates"] = compose_rules()
         (out/"reasoning.json").write_text(json.dumps(derived, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")
         print(f"Reasoning: {len(derived['requirements'])} requirements, {len(derived['findings'])} findings")
     print(f"{report['gate']}: {report['obligation_count']} obligations, {report['errors']} errors, {report['notice_count']} notices")

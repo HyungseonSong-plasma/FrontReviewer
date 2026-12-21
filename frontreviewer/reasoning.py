@@ -33,6 +33,10 @@ RULES = (
          ("requires:commit", "publish_draft"), "Only explicit commit publishes the draft."),
     rule("P.record", [("selection", "entity"), ("editable", "yes")],
          ("principle", "entity_state"), "Editing a selected entity binds its settings to its identity."),
+    rule("P.entity_transaction", [("principle", "entity_state"), ("principle", "transaction_boundary")],
+         ("principle", "entity_transaction"), "A transaction on a selected entity retains the identity that was opened."),
+    rule("R.commit_target", [("principle", "entity_transaction")],
+         ("requires:commit_target", "original_entity"), "Commit must target the original entity even if selection changes."),
     rule("R.local", [("principle", "entity_state")],
          ("requires:state_scope", "entity"), "Editing one entity must not mutate another."),
     rule("R.restore", [("principle", "entity_state")],
@@ -132,3 +136,34 @@ def audit(facts, observations, rules=RULES):
                              "observed": actual, "status": status, "proof": trace((subject, pred, expected))})
     return {"principles": [trace(f) for f in sorted(known) if f[1] == "principle" and f in proofs],
             "requirements": requirements, "findings": [r for r in requirements if r["status"] != "pass"]}
+
+
+def compose_rules(rules=RULES):
+    """Propose reusable implications by substituting a rule into another.
+
+    Exact shared pattern matching is intentionally conservative. Candidates
+    preserve the antecedents of both rules, and are not automatically activated.
+    This is logical composition, not discovery of unsupported domain facts.
+    """
+    candidates = []
+    seen = {(frozenset(r.premises), r.conclusion) for r in rules}
+    for upstream in rules:
+        for downstream in rules:
+            if upstream.id == downstream.id or upstream.conclusion not in downstream.premises:
+                continue
+            premises = tuple(dict.fromkeys(upstream.premises + tuple(
+                p for p in downstream.premises if p != upstream.conclusion)))
+            signature = frozenset(premises), downstream.conclusion
+            if signature in seen or downstream.conclusion in premises:
+                continue
+            # Built-in rules share a single subject variable. Avoid composing
+            # custom rules with other variables whose bindings may collide.
+            variables = {part for triple in premises + (downstream.conclusion,) for part in triple if part.startswith("?")}
+            if variables - {"?subject"}:
+                continue
+            seen.add(signature)
+            candidates.append({"id": f"{upstream.id}+{downstream.id}",
+                               "premises": premises, "conclusion": downstream.conclusion,
+                               "derived_from": [upstream.id, downstream.id],
+                               "status": "candidate", "rationale": [upstream.rationale, downstream.rationale]})
+    return candidates
