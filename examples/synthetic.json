@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "operations": {
+    "create": {"label": "Create analysis", "availability": "available", "role": "primary", "effect": "open_editor", "evidence": "Example specification"},
+    "open": {"label": "Open analysis", "availability": "available", "role": "primary", "effect": "open_existing", "evidence": "Example specification"},
+    "publish": {"label": "Publish", "availability": "unavailable", "role": "primary", "effect": null, "evidence": "Not implemented in this fictional product"},
+    "save": {"label": "Save", "availability": "available", "role": "secondary", "effect": "persist", "evidence": "Example specification"}
+  },
+  "fields": {
+    "window": {"label": "Window", "kind": "number", "unit": "s", "source": "configuration", "bounds": [1, 60], "evidence": "Example specification"},
+    "file": {"label": "Dataset", "kind": "file", "source": "user", "evidence": "Example specification"},
+    "expression": {"label": "Expression", "kind": "text", "source": "user", "evidence": "Example specification"},
+    "weight_a": {"label":"Weight A","kind":"number","unit":"%","source":"configuration","evidence":"Example specification"},
+    "weight_b": {"label":"Weight B","kind":"number","unit":"%","source":"configuration","evidence":"Example specification"}
+  },
+  "contexts": {
+    "home": {"goal":"Start or resume analysis", "actions":["create","open"], "optional_actions":["publish"]},
+    "single": {"goal":"Configure one analysis", "actions":["save"], "fields":["window","weight_a","weight_b"]},
+    "batch": {"goal":"Explore multiple window lengths", "actions":["save"], "fields":["window"], "sweep_fields":["window"]},
+    "file_mode": {"goal":"Analyze imported data", "actions":["save"], "fields":["file"]},
+    "expression_mode": {"goal":"Analyze generated data", "actions":["save"], "fields":["expression"]}
+  },
+  "invariants":[{"kind":"sum","members":["weight_a","weight_b"],"target":100,"tolerance":0.001}]
+}
