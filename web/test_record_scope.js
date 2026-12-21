@@ -1,0 +1,15 @@
+const assert=require("assert");
+const {scopedRecordKey,inheritedFieldSet,reconcileSelection,toggleSelection,batchTargets}=require("./record_scope");
+assert.notEqual(scopedRecordKey("projectA","catalog","item"),scopedRecordKey("projectA","manual","item"));
+assert.notEqual(scopedRecordKey("projectA","manual","item"),scopedRecordKey("projectB","manual","item"));
+assert.deepEqual(inheritedFieldSet("manual",{mass:1},["mass","state"]),{mass:{value:"",readonly:false},state:{value:"",readonly:false}});
+assert.deepEqual(inheritedFieldSet("catalog",{mass:1},["mass","state"],{mass:2}),{mass:{value:1,readonly:true},state:{value:"",readonly:true}});
+assert.equal(inheritedFieldSet("manual",{mass:1},["mass"],{mass:2}).mass.value,2);
+let set=toggleSelection(new Set(["A"]),["A","B"],"B",true);
+assert.deepEqual([...set],["A","B"]);assert.deepEqual([...reconcileSelection(set,["B"])],["B"]);
+assert.deepEqual([...toggleSelection(set,["A","B"],"HIDDEN",true)],["A","B"]);
+const rows=[{id:"A",editable:true},{id:"B",editable:false},{id:"HIDDEN",editable:true}];
+assert(!batchTargets(set,rows.slice(0,2),r=>r.editable).allowed);
+assert(batchTargets(new Set(["A","HIDDEN"]),rows.slice(0,2),r=>r.editable).allowed);
+assert(!batchTargets(new Set(),rows,r=>r.editable).allowed);
+console.log("PASS: inherited read-only data, blank manual state, scope identity, multi-selection and atomic eligibility");

@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.5
+# FrontReviewer — Principle & Inference Core v0.6
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -193,3 +193,39 @@ to property dictionaries, plus optional overrides. The comparison report is
 written to reference.json; the main semantic gate is separate. Observed maps
 must be independently extracted from the actual generated markup or UI. Validated
 structure does not prove pixel fidelity, behavior, or a real backend.
+
+## v0.6 — provenance inheritance, rendered math and multi-selection
+
+- Downstream editors inherit decisions from their authoritative upstream record.
+  When catalog and manually defined records are alternatives, a catalog record
+  is read-only and a new manual record starts blank. The composite identity
+  includes the origin, not only its display name. Derived lists are scoped to
+  upstream selections; workspace-owned children must not leak between workspaces.
+- The mathematical notation rule combines assisted composition with the
+  requirement for mathematical display. `web/math_expression.js` provides a
+  dependency-free, limited draft expression grammar producing LaTeX and native
+  MathML from one syntax tree. It renders subscript, superscript, fraction,
+  radical and function notation, incomplete placeholders, and a safely escaped
+  fallback for unsupported syntax. Source text and formatted notation remain
+  distinct. The grammar does **not** evaluate formulas or imply solver validity.
+  The existing text insertion helper supports selected-range exponent and
+  fraction templates, as well as unary/function insertion.
+- Multiple eligible records require checkbox selection. Composing batch selection
+  with a single-record detail editor requires a separate batch set and active
+  focus. On a filtered view change, reconcile the set with visible records;
+  protect immutable records and fail atomically rather than silently acting on
+  a subset. `web/record_scope.js` supplies product-neutral helpers.
+- A truthful application-wide disclosure can replace redundant per-field
+  disclaimers, but never remove unique warnings.
+
+Run the added framework-independent tests:
+
+```sh
+node web/test_math_expression.js
+node web/test_record_scope.js
+python -m unittest discover -s tests -q
+```
+
+The expression adapter is a bounded renderer, not a full LaTeX editor or
+full computer algebra system. The reasoner operates on explicit semantic
+facts; applying it to a new product still requires a fact/observation adapter.

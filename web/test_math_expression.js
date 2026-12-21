@@ -1,0 +1,18 @@
+const assert=require("assert");
+const {renderMathExpression:R}=require("./math_expression");
+const {insertToken}=require("./expression_edit");
+let a=R("T_e");
+assert.equal(a.latex,"T_{e}");assert(a.mathml.includes("<msub>"));
+a=R("sqrt(T_e^2 + T_g/3)");assert(a.mathml.includes("<msqrt>"));assert(a.mathml.includes("<msup>"));assert(a.mathml.includes("<mfrac>"));assert(a.latex.includes("\\sqrt"));
+assert(R("exp(-T_e/T_g)").mathml.includes('mathvariant="normal">exp'));assert(R("pow(T_e,2)").mathml.includes("<msup>"));
+assert.equal(R("T_e^()").status,"incomplete");assert(R("T_e^()").mathml.includes("□"));
+assert.equal(R("sqrt(").status,"incomplete");assert.equal(R("").status,"empty");
+assert.equal(R("x^2^3").latex,"{x}^{{2}^{3}}");
+assert.equal(R("1e-3").status,"formatted");
+assert.equal(R("<img onerror=x>").status,"unsupported");assert(!R("<img onerror=x>").mathml.includes("<img"));
+assert.deepEqual(insertToken("T_e",3,3,"^","power"),{text:"T_e^()",start:5,end:5});
+assert.deepEqual(insertToken("x+y",0,3,"^","power"),{text:"(x+y)^()",start:7,end:7});
+assert.deepEqual(insertToken("x",1,1,"/","fraction"),{text:"x/()",start:3,end:3});
+assert.deepEqual(insertToken("",0,0,"^","power"),{text:"()^()",start:1,end:1});
+assert.equal(R("()/()").status,"incomplete");
+console.log("PASS: visual math, LaTeX annotation, radicals, fractions, powers, placeholder and escaped fallback");
