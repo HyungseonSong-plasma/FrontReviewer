@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.3
+# FrontReviewer — Principle & Inference Core v0.5
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -163,3 +163,33 @@ pattern matching is deliberately conservative. Separately, combining a
 transaction boundary with entity-local state derives an entity transaction:
 commit must target the entity originally opened even if the selection changes.
 This catches a new class of defects without collecting another review.
+
+## v0.5 — reference fidelity, information economy and context-sensitive editors
+
+- Compare a reference's **semantic inventory** (regions, parent/child hierarchy,
+  field ordering, graph edges, and table headings) with independent candidate
+  observations using `compare_reference(expected, observed, overrides)`.
+  Overrides are exact, user-authorized departures. Missing and unobserved are
+  distinct. This is not a screenshot similarity or aesthetic score.
+- Remove a helper only if its entire meaning is already covered and it contains
+  no unique action/warning. Do not remove necessary uncertainty disclosures.
+- An expression editor with a known draft vocabulary should offer token
+  insertion at the caret or wrapping of the selected text. Shared
+  `web/expression_edit.js` performs deterministic text editing, never evaluation.
+- Mode-dependent inputs must match the active mode. Combining that principle
+  with entity-local state implies restoring the entity's mode-specific values
+  on mode/entity changes. A related record list must follow the active entity;
+  an editor must not retain a hidden record.
+- Spatial representations should actually communicate the declared dimensions;
+  a placeholder must not impersonate imported data.
+
+CLI:
+```sh
+python -m frontreviewer examples/synthetic.json --reference inventory.json --out build
+```
+
+`inventory.json` contains expected and observed maps from stable semantic IDs
+to property dictionaries, plus optional overrides. The comparison report is
+written to reference.json; the main semantic gate is separate. Observed maps
+must be independently extracted from the actual generated markup or UI. Validated
+structure does not prove pixel fidelity, behavior, or a real backend.
