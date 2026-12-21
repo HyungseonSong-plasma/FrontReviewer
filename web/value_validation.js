@@ -16,6 +16,12 @@ function integerIssue(value,n){
  }else if(!Number.isInteger(n))return "integer";
  return Number.isSafeInteger(n)?null:"integer_precision"
 }
+function jsonValueEqual(a,b){
+ if(a===b)return true;
+ if(a===null||b===null||typeof a!==typeof b||typeof a!=="object")return false;
+ if(Array.isArray(a)||Array.isArray(b))return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>jsonValueEqual(x,b[i]));
+ const keys=Object.keys(a),other=Object.keys(b);return keys.length===other.length&&keys.every(k=>Object.hasOwn(b,k)&&jsonValueEqual(a[k],b[k]))
+}
 function validateValue(value,schema,path){
  const issue=code=>[{path,code}],kind=schema.kind;
  if(value==null||(typeof value==="string"&&!value.trim()))return schema.required!==false?issue("required"):[];
@@ -26,14 +32,14 @@ function validateValue(value,schema,path){
   if(Object.hasOwn(schema,"max")&&(n>schema.max||(schema.exclusive_max&&n===schema.max)))return issue("maximum")
  }else if(kind==="text"&&typeof value!=="string")return issue("text");
  else if(kind==="boolean"&&typeof value!=="boolean")return issue("boolean");
- else if(kind==="choice"&&!schema.choices?.includes(value))return issue("choice");
+ else if(kind==="choice"&&!schema.choices?.some(x=>jsonValueEqual(value,x)))return issue("choice");
  else if(kind==="collection"){
   if(!Array.isArray(value))return issue("collection");if(value.length<(schema.min_items??0))return issue("min_items");
-  const problems=[],seen=new Set(),keys=schema.unique_by??[];
+  const problems=[],seen=[],keys=schema.unique_by??[];
   value.forEach((row,i)=>{
    const prefix=path+"."+i;if(row===null||typeof row!=="object"||Array.isArray(row)){problems.push({path:prefix,code:"record"});return}
    for(const [key,spec] of Object.entries(schema.items??{}))problems.push(...validateValue(row[key],spec,prefix+"."+key));
-   if(keys.length){const id=JSON.stringify(keys.map(k=>typeof row[k]==="string"?row[k].trim():row[k]));if(seen.has(id))problems.push({path:prefix,code:"duplicate"});seen.add(id)}
+   if(keys.length){const id=keys.map(k=>typeof row[k]==="string"?row[k].trim():(row[k]??null));if(seen.some(x=>jsonValueEqual(x,id)))problems.push({path:prefix,code:"duplicate"});seen.push(id)}
   });return problems
  }return []
 }
@@ -48,7 +54,7 @@ function collectionFeedback(rows,schema,{property,target,tolerance=1e-6},path){
  const sumIssues=total===null||Math.abs(total-target)>tolerance?[{path,code:"sum",expected:target,observed:total}]:[];
  return {valid:!memberIssues.length&&!sumIssues.length,total,memberIssues,sumIssues,issues:[...memberIssues,...sumIssues]}
 }
-function fieldActive(context,field,sample){const c=context.field_conditions?.[field];return !c||sample[c.field]===c.equals}
+function fieldActive(context,field,sample){const c=context.field_conditions?.[field];return !c||(Object.hasOwn(sample,c.field)&&jsonValueEqual(sample[c.field],c.equals))}
 function fieldSchema(field){
  const schema={kind:field.kind,...field.validation};
  if(field.kind==="choice")schema.choices=field.choices;
@@ -77,4 +83,4 @@ function validateContextValues(model,cid,sample,includeSums=true){
  }
  return issues
 }
-if(typeof module!=="undefined")module.exports={finiteNumber,validateValue,collectionSum,collectionFeedback,fieldActive,validateContextValues};
+if(typeof module!=="undefined")module.exports={jsonValueEqual,finiteNumber,validateValue,collectionSum,collectionFeedback,fieldActive,validateContextValues};

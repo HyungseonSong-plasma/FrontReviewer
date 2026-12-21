@@ -85,3 +85,20 @@ def compare_spatial_relationships(expected, bounds):
         checks.append({"element": a, "property": relation, "expected": b,
                        "observed": [x, y], "status": status})
     return {"checks":checks,"findings":[c for c in checks if c["status"]!="pass"]}
+
+
+def compare_action_affordances(expected, observed, overrides=None):
+    """Compare independently inspected control symbols, not just their labels.
+
+    Expected IDs hold icon name, position and accessible name. Observations
+    include glyph_present, based on actual text/vector/CSS geometry markup,
+    rather than an icon declaration alone. Render visibility is a separate
+    observation; an absent measurement is not proof of visual correctness.
+    Explicitly removed controls are represented by overrides[id] = None.
+    """
+    contracts={}
+    for key, entry in expected.items():
+        contracts[key]={"name":entry["name"],"position":entry["position"],
+                        "accessible_name":entry["accessible_name"],"glyph_present":True}
+    result=compare_reference(contracts,observed,overrides)
+    return result

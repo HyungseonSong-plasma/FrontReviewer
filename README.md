@@ -1,4 +1,4 @@
-# FrontReviewer — Principle & Inference Core v0.10
+# FrontReviewer — Principle & Inference Core v0.11
 
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
@@ -377,9 +377,48 @@ python -m frontreviewer.runtime_probe examples/runtime_parity_cases.json
 python -m frontreviewer.runtime_probe examples/runtime_parity_cases.json --strict
 ```
 
-The five example probes currently expose three known mismatches: numeric
+The five v0.10 example probes exposed three mismatches: numeric
 choices incorrectly match boolean values in Python (in both directions),
 and comparing JSON numbers of equivalent magnitude in a field condition
-can differ between Python and JavaScript. The strict command therefore
-returns nonzero in v0.10. These are evidence-backed next-cycle findings,
-not a claim of complete parity. The ordinary and unsafe integer probes agree.
+can differ between Python and JavaScript. The strict command therefore returned nonzero in v0.10. These cases are fixed in v0.11.
+
+
+## v0.11 — action affordance fidelity and typed runtime equality
+
+An action's semantic icon is part of the reference contract. Matching the
+label and click behavior is insufficient if the glyph disappeared or moved.
+Declare the icon meaning and intended position in the operation model:
+
+```json
+{"icon":{"name":"add","position":"leading"}}
+```
+
+- The core validates the declaration, projects it into the action node and
+  verifies it independently of action role/availability.
+- `web/action_affordance.js` renders semantic text and vector glyphs with
+  consistent placement. Use a visible label (or an explicit accessible name
+  for icon-only controls).
+- `compare_action_affordances` compares an independent reference inventory
+  against candidate icon meaning, placement, actual glyph-markup evidence
+  and accessible name. A declared icon with no glyph fails. Explicitly removed
+  controls can be excluded through reference overrides; measured visual
+  visibility is still a separate observation.
+- `createRecordIndex` uses own-key-safe storage for user-provided identities.
+  `replacementSelection` selects a visible replacement after removal and
+  `issuesByPath` supports persistent field-specific validation.
+- Python and JavaScript use JSON-aware value equality for choices, conditions
+  and uniqueness: booleans and numbers differ, equivalent JSON numbers compare
+  equally, missing condition keys do not equal explicit null, and compound
+  values compare structurally. The strict differential gate passes all ten
+  regression probes.
+
+The subsequent inference rule for conditionally active aggregate constraints
+exposes a remaining coverage gap: both evaluators still check a collection
+sum for an inactive required collection. Matching runtimes alone does not
+prove correctness; an independent expected-result oracle is required.
+
+```bash
+python -m unittest discover -s tests -q
+node web/test_action_affordance.js
+python -m frontreviewer.runtime_probe examples/runtime_parity_cases.json --strict
+```

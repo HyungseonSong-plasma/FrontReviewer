@@ -1,7 +1,6 @@
 """Declarative value contracts, independent of product labels and UI framework."""
 import math
 import re
-import json
 from decimal import Decimal, InvalidOperation
 
 _NUMBER = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$", re.ASCII)
@@ -43,6 +42,18 @@ def integer_issue(value, number):
     return None
 
 
+def json_equal(a,b):
+    """JSON value equality: booleans are not numbers; numeric 1 == 1.0.
+    Missing keys must be tested by the caller before comparing values.
+    """
+    if isinstance(a,bool) or isinstance(b,bool):
+        return isinstance(a,bool) and isinstance(b,bool) and a==b
+    if isinstance(a,(int,float)) and isinstance(b,(int,float)):return a==b
+    if type(a) is not type(b):return False
+    if isinstance(a,list):return len(a)==len(b) and all(json_equal(x,y) for x,y in zip(a,b))
+    if isinstance(a,dict):return a.keys()==b.keys() and all(json_equal(a[k],b[k]) for k in a)
+    return a==b
+
 def validate_value(value, schema, path):
     """Return machine-readable issues. Blank strings never coerce to zero."""
     kind = schema.get("kind")
@@ -63,12 +74,12 @@ def validate_value(value, schema, path):
         return issue("text")
     elif kind=="boolean" and not isinstance(value,bool):
         return issue("boolean")
-    elif kind=="choice" and value not in schema.get("choices",[]):
+    elif kind=="choice" and not any(json_equal(value,c) for c in schema.get("choices",[])):
         return issue("choice")
     elif kind=="collection":
         if not isinstance(value,list):return issue("collection")
         if len(value)<schema.get("min_items",0):return issue("min_items")
-        problems=[];seen=set();keys=schema.get("unique_by",[])
+        problems=[];seen=[];keys=schema.get("unique_by",[])
         for i,row in enumerate(value):
             prefix=f"{path}.{i}"
             if not isinstance(row,dict):
@@ -76,9 +87,9 @@ def validate_value(value, schema, path):
             for key,spec in schema.get("items",{}).items():
                 problems.extend(validate_value(row.get(key),spec,f"{prefix}.{key}"))
             if keys:
-                ident=json.dumps([row.get(k).strip() if isinstance(row.get(k),str) else row.get(k) for k in keys],ensure_ascii=False,sort_keys=True)
-                if ident in seen:problems.append({"path":prefix,"code":"duplicate"})
-                seen.add(ident)
+                ident=[row.get(k).strip() if isinstance(row.get(k),str) else row.get(k) for k in keys]
+                if any(json_equal(ident,x) for x in seen):problems.append({"path":prefix,"code":"duplicate"})
+                seen.append(ident)
         return problems
     return []
 
@@ -92,7 +103,7 @@ def collection_sum(rows, field):
 
 def field_active(context, field, sample):
     condition=context.get("field_conditions",{}).get(field)
-    return not condition or (type(sample.get(condition["field"])) is type(condition["equals"]) and sample.get(condition["field"])==condition["equals"])
+    return not condition or (condition["field"] in sample and json_equal(sample[condition["field"]],condition["equals"]))
 
 def field_schema(field):
     schema={"kind":field["kind"],**field.get("validation",{})}

@@ -8,7 +8,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
-from .value_validation import validate_value, field_active, validate_context_values
+from .value_validation import validate_value, field_active, validate_context_values, json_equal
 
 def evaluate_case(case):
     kind=case["kind"]
@@ -20,17 +20,7 @@ def evaluate_case(case):
         return validate_context_values(case["model"],case["context_id"],case["sample"])
     raise ValueError(f"Unsupported probe kind: {kind}")
 
-def same_json_value(a,b):
-    if isinstance(a,bool) or isinstance(b,bool):
-        return isinstance(a,bool) and isinstance(b,bool) and a==b
-    if isinstance(a,(int,float)) and isinstance(b,(int,float)):
-        return a==b
-    if type(a) is not type(b):return False
-    if isinstance(a,list):
-        return len(a)==len(b) and all(same_json_value(x,y) for x,y in zip(a,b))
-    if isinstance(a,dict):
-        return a.keys()==b.keys() and all(same_json_value(a[k],b[k]) for k in a)
-    return a==b
+same_json_value = json_equal
 
 def compare_probe_outputs(cases, python_results, javascript_results):
     if len(cases)!=len(python_results) or len(cases)!=len(javascript_results):

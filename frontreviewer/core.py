@@ -52,6 +52,10 @@ def validate_model(model: dict) -> None:
     if not contexts:
         raise ModelError("At least one context is required")
     for key, o in ops.items():
+        if "icon" in o:
+            icon=o["icon"]
+            if not isinstance(icon,dict) or not isinstance(icon.get("name"),str) or not icon["name"].strip() or icon.get("position") not in {"leading","trailing","only"}:
+                raise ModelError(f"{key}: invalid icon affordance")
         if o.get("availability") not in {"available", "unavailable", "unknown"}:
             raise ModelError(f"{key}: availability must be explicit")
         if not o.get("label") or not o.get("role") or not o.get("evidence"):
@@ -143,6 +147,8 @@ def derive(model: dict) -> list[Obligation]:
             emit("accuracy", cid, subject, "enabled", available, premise)
             emit("accuracy", cid, subject, "availability", op["availability"], premise)
             emit("consistency", cid, subject, "role", op["role"], premise)
+            if "icon" in op:
+                emit("reference_fidelity", cid, subject, "icon", op["icon"], premise)
             if available:
                 emit("causality", cid, subject, "effect", op["effect"], premise)
             elif required:
@@ -195,6 +201,7 @@ def synthesize(model: dict) -> dict:
             nodes[f"action:{ref}"] = {"label": op["label"], "enabled": op["availability"] == "available",
                 "availability": op["availability"], "role": op["role"], "token": op["role"],
                 "effect": op.get("effect")}
+            if "icon" in op:nodes[f"action:{ref}"]["icon"]=deepcopy(op["icon"])
         for ref in ctx.get("fields", []) + ctx.get("optional_fields", []):
             field = model["fields"][ref]
             node = {k: deepcopy(v) for k,v in field.items() if k != "evidence"}

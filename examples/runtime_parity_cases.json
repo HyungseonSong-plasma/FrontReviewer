@@ -1,7 +1,153 @@
 [
-  {"name":"ordinary integer","kind":"value","value":"3","schema":{"kind":"number","integer":true,"min":2}},
-  {"name":"unsafe integer","kind":"value","value":"9007199254740993","schema":{"kind":"number","integer":true}},
-  {"name":"boolean versus numeric choice","kind":"value","value":true,"schema":{"kind":"choice","choices":[1,2]}},
-  {"name":"numeric versus boolean choice","kind":"value","value":1,"schema":{"kind":"choice","choices":[true,false]}},
-  {"name":"numeric condition equality","kind":"condition","context":{"field_conditions":{"value":{"field":"enabled","equals":1}}},"field":"value","sample":{"enabled":1.0}}
+  {
+    "name": "ordinary integer",
+    "kind": "value",
+    "value": "3",
+    "schema": {
+      "kind": "number",
+      "integer": true,
+      "min": 2
+    }
+  },
+  {
+    "name": "unsafe integer",
+    "kind": "value",
+    "value": "9007199254740993",
+    "schema": {
+      "kind": "number",
+      "integer": true
+    }
+  },
+  {
+    "name": "boolean versus numeric choice",
+    "kind": "value",
+    "value": true,
+    "schema": {
+      "kind": "choice",
+      "choices": [
+        1,
+        2
+      ]
+    }
+  },
+  {
+    "name": "numeric versus boolean choice",
+    "kind": "value",
+    "value": 1,
+    "schema": {
+      "kind": "choice",
+      "choices": [
+        true,
+        false
+      ]
+    }
+  },
+  {
+    "name": "numeric condition equality",
+    "kind": "condition",
+    "context": {
+      "field_conditions": {
+        "value": {
+          "field": "enabled",
+          "equals": 1
+        }
+      }
+    },
+    "field": "value",
+    "sample": {
+      "enabled": 1.0
+    }
+  },
+  {
+    "name": "missing condition vs explicit null",
+    "kind": "condition",
+    "context": {
+      "field_conditions": {
+        "value": {
+          "field": "owner",
+          "equals": null
+        }
+      }
+    },
+    "field": "value",
+    "sample": {}
+  },
+  {
+    "name": "explicit null checks true",
+    "kind": "condition",
+    "context": {
+      "field_conditions": {
+        "value": {
+          "field": "owner",
+          "equals": null
+        }
+      }
+    },
+    "field": "value",
+    "sample": {
+      "owner": null
+    }
+  },
+  {
+    "name": "numeric equality not bool",
+    "kind": "condition",
+    "context": {
+      "field_conditions": {
+        "value": {
+          "field": "owner",
+          "equals": 1
+        }
+      }
+    },
+    "field": "value",
+    "sample": {
+      "owner": true
+    }
+  },
+  {
+    "name": "nested typed choice",
+    "kind": "value",
+    "value": {
+      "b": [
+        1.0,
+        false
+      ],
+      "a": "name"
+    },
+    "schema": {
+      "kind": "choice",
+      "choices": [
+        {
+          "a": "name",
+          "b": [
+            1,
+            false
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "numeric duplicate equality",
+    "kind": "value",
+    "value": [
+      {
+        "id": 1
+      },
+      {
+        "id": 1.0
+      }
+    ],
+    "schema": {
+      "kind": "collection",
+      "items": {
+        "id": {
+          "kind": "number"
+        }
+      },
+      "unique_by": [
+        "id"
+      ]
+    }
+  }
 ]

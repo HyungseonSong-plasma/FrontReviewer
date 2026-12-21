@@ -19,4 +19,11 @@ function formatDecisionValue(v,unit=""){
 // Retain useful filters; reveal a newly selected record that would be hidden.
 function matchesTextFilter(label,filter){return String(label).toLowerCase().includes(String(filter).toLowerCase())}
 function filterForSelection(label,filter){return matchesTextFilter(label,filter)?filter:""}
-if(typeof module!=="undefined")module.exports={createScopedDraftStore,decisionValue,formatDecisionValue,matchesTextFilter,filterForSelection};
+// These keys are data, even when equal to properties of Object.prototype.
+function createRecordIndex(entries){const index=Object.create(null);for(const [key,value] of entries)index[key]=value;return index}
+function replacementSelection(records,filter,label=x=>x){
+ const item=records.find(x=>matchesTextFilter(label(x),filter))??records[0]??null;
+ return {item,filter:item===null?"":filterForSelection(label(item),filter)}
+}
+function issuesByPath(issues){const map=new Map();for(const issue of issues){if(!map.has(issue.path))map.set(issue.path,issue)}return map}
+if(typeof module!=="undefined")module.exports={createScopedDraftStore,decisionValue,formatDecisionValue,matchesTextFilter,filterForSelection,createRecordIndex,replacementSelection,issuesByPath};
