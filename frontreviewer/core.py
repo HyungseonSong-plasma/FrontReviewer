@@ -146,7 +146,7 @@ def derive(model: dict) -> list[Obligation]:
                 emit("accuracy", cid, "*", f"sum:{','.join(inv['members'])}", inv, "Declared data invariant")
     presentation_subjects = []
     for principle, subject, pred, expected, premise in derive_presentation(model):
-        emit(principle, "__presentation__", subject, pred, expected, premise)
+        emit(principle, "__presentation__", subject, pred, expected, premise, "notice" if pred=="knowledge" else "error")
         if subject not in presentation_subjects:
             presentation_subjects.append(subject)
     if model.get("presentation"):

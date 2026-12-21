@@ -1,5 +1,5 @@
 """Principle-driven interface inference, independent of UI framework and product."""
 from .core import derive, synthesize, verify, load_model, ModelError
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["derive", "synthesize", "verify", "load_model", "ModelError"]
