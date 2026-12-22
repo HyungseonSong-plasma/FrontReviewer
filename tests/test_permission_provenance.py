@@ -26,3 +26,16 @@ class PermissionProvenanceTests(unittest.TestCase):
         r=req([("r","record_mutability","mixed"),("r","authority","upstream")])
         self.assertIn(("r","requires:lock_affordance","visible_disabled"),r)
         self.assertIn(("r","requires:write_policy","reject_authoritative_mutation"),r)
+
+    def test_origin_feedback_derived_from_permission_separation(self):
+        facts=[(s,p,v) for s in ("document","asset") for p,v in
+               [("operation","edit_record"),("record_origin","mixed"),
+                ("authorization","explicit_operation_permissions"),("feedback","origin_and_permission")]]
+        r=req(facts)
+        for s in ("document","asset"):
+            self.assertIn((s,"requires:origin_feedback","consistent_with_selected_record"),r)
+            self.assertIn((s,"requires:permission_feedback","accurate_independent_restrictions"),r)
+    def test_no_feedback_claim_no_feedback_requirement(self):
+        r=req([("r","operation","edit_record"),("r","record_origin","mixed"),
+               ("r","authorization","explicit_operation_permissions")])
+        self.assertNotIn(("r","requires:origin_feedback","consistent_with_selected_record"),r)

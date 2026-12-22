@@ -1,4 +1,12 @@
-# FrontReviewer — Principle & Inference Core v0.16
+# FrontReviewer — Principle & Inference Core v0.17
+
+## v0.17 — Origin-consistent feedback
+
+When mixed-source record feedback explicitly describes origin and permissions,
+derive consistent active-record origin wording and independent operation
+restriction feedback. Do not use a generic source label for different origins,
+or conflate provenance, lifecycle state and authorization. Scope is limited to
+feedback that actually communicates origin and permissions.
 
 ## v0.16 — Provenance is not authorization
 
