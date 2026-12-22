@@ -14,6 +14,7 @@ def evaluate_observations(facts, probes, *, rules=RULES):
     if not isinstance(probes, list):
         raise ValueError("probes must be a list")
     observations, mapped, unavailable, ids = [], {}, [], set()
+    normalized = []
     for p in probes:
         if not isinstance(p, dict):
             raise ValueError("probe must be an object")
@@ -25,6 +26,33 @@ def evaluate_observations(facts, probes, *, rules=RULES):
         ids.add(p["id"])
         if not isinstance(p.get("evidence"), dict) or not p["evidence"]:
             raise ValueError("probe evidence required")
+        # Sequential probes must establish their declared prerequisites before
+        # a downstream mismatch can become a finding. Preserve the evidence and
+        # abstain rather than attributing an upstream failure to a second rule.
+        if p["status"] not in ("observed", "unobserved"):
+            raise ValueError("invalid probe status")
+        if p["status"] == "unobserved" and "observed" in p:
+            raise ValueError("unobserved probe cannot claim an observation")
+        prerequisites = p.get("preconditions", [])
+        if not isinstance(prerequisites, list):
+            raise ValueError("probe preconditions must be a list")
+        seen_preconditions = set()
+        blocked = []
+        for pre in prerequisites:
+            if (not isinstance(pre, dict) or not isinstance(pre.get("id"), str)
+                    or not pre["id"].strip() or pre["id"] in seen_preconditions
+                    or pre.get("status") not in ("satisfied", "not_satisfied", "unobserved")
+                    or not isinstance(pre.get("evidence"), dict) or not pre["evidence"]):
+                raise ValueError("invalid measured probe precondition")
+            seen_preconditions.add(pre["id"])
+            if pre["status"] != "satisfied":
+                blocked.append(pre["id"])
+        if blocked:
+            p = dict(p)
+            p.pop("observed", None)
+            p["status"] = "unobserved"
+            p["blocked_by_preconditions"] = blocked
+        normalized.append(p)
         if p["status"] == "unobserved":
             if "observed" in p:
                 raise ValueError("unobserved probe cannot claim an observation")
@@ -45,7 +73,7 @@ def evaluate_observations(facts, probes, *, rules=RULES):
     return {**result, "gate": "blocked" if hard else "conditional" if unresolved else "semantic_pass",
             "counts": counts, "unavailable_probes": unavailable,
             "unmapped_probe_ids": [p["id"] for p in probes if (p["subject"], p["property"]) not in keys],
-            "probes": probes, "boundary": "Mapped executable observations only; evidence and visual quality not independently certified."}
+            "probes": normalized, "boundary": "Mapped executable observations only; evidence and visual quality not independently certified."}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
