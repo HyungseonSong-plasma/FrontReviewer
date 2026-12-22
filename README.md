@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.36
+# FrontReviewer — Principle & Inference Core v0.37
+
+## v0.37 — Applicability & Decision Engine
+
+Recompute minimal sufficient guard paths for each scoped closure and abstract
+counterexample obligation. Resolve product applicability only from exact-source
+host-declared evidence, distinguishing false, unknown, conflict and positive
+support. Keep generic references from authorizing capabilities; defer domain
+policy decisions until applicable, preserve conditions, avoid duplicate features,
+and rank missing evidence by affected obligations. Export active design routing
+separate from raw discovery and runtime verification. See
+[applicability decisions](docs-applicability.md).
 
 ## v0.36 — Functional Counterexample Discovery
 
