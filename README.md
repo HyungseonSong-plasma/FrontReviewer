@@ -1,4 +1,13 @@
-# FrontReviewer — Principle & Inference Core v0.15
+# FrontReviewer — Principle & Inference Core v0.16
+
+## v0.16 — Provenance is not authorization
+
+A mixed-source record editor with explicit operation permissions derives
+independent editing/deletion availability. A catalog/source label alone does
+not justify a locked form; authorized records stay editable. Unconfirmed
+required authorization is explained and gated, not granted. Existing rules
+for genuinely authoritative protected fields remain unchanged. This is a
+UI obligation, not a replacement for backend authorization enforcement.
 
 ## v0.15 — Modality-aware selection feedback
 
