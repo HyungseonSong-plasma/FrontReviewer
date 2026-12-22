@@ -174,15 +174,32 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
         plan["static_consequence_reasoning"]=analyze_consequences(static_dependency_graph)
     return {**plan,"plan_sha256":_digest(plan)}
 
+def attach_functional_verification(plan,verification_plan,report):
+    """Attach only verification for the exact consequence obligations."""
+    generation_handoff(plan)  # validate existing plan integrity
+    from .functional_gap_verification import make_verification_plan,_check
+    _check(verification_plan,"plan_sha256");_check(report,"verification_sha256")
+    declared=plan.get("consequence_reasoning");static=plan.get("static_consequence_reasoning")
+    expected=make_verification_plan(verification_plan["source_sha256"],declared,static)
+    if expected["plan_sha256"]!=verification_plan["plan_sha256"] or report["source_sha256"]!=expected["source_sha256"] or report["plan_sha256"]!=expected["plan_sha256"]:
+        raise ValueError("Verification does not match the specification obligations")
+    body={k:v for k,v in plan.items() if k!="plan_sha256"}
+    body["functional_gap_verification"]=report
+    return {**body,"plan_sha256":_digest(body)}
+
 def generation_handoff(plan):
     """Typed plan for the generation host; preserve the original brief."""
     if not isinstance(plan,dict) or plan.get("schema")!=SCHEMA or plan.get("plan_sha256")!=_digest({k:v for k,v in plan.items() if k!="plan_sha256"}):
         raise ValueError("Invalid or changed specification plan")
+    verification=plan.get("functional_gap_verification",{})
+    verified={(r["lane"],r["target"],r["capability"]) for r in verification.get("requirements",[]) if r["status"] in ("VERIFIED_TESTED_SCENARIOS","NOT_APPLICABLE_TO_MOCK")}
+    def unresolved(lane,source):
+        return [r for r in plan.get(source,{}).get("requirements",[]) if (lane,r["target"],r["capability"]) not in verified]
     return {"original_brief":plan["brief"],"instructions":plan["policy"],
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
-            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":plan.get("consequence_reasoning",{}).get("requirements",[]),"static_dependency_requirements":plan.get("static_consequence_reasoning",{}).get("requirements",[]),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
+            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":unresolved("declared","consequence_reasoning"),"static_dependency_requirements":unresolved("static","static_consequence_reasoning"),"functional_gap_repairs":verification.get("repair_candidates",[]),"functional_verification_counts":verification.get("requirement_counts",{}),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
 
 def build_specification_prompt(plan,*,include_brief=True):
     """Standalone generation input with source-qualified draft and blocker lanes."""
@@ -215,6 +232,14 @@ def build_specification_prompt(plan,*,include_brief=True):
             lines.append("  Confirm applicability: "+"; ".join(r["conditional_dependencies"]))
             lines.append("  Verify existing implementation: "+r["acceptance_test"])
         lines.append("Do not implement a guess as a requirement. Inspect current handlers and verify the dependency; preserve deliberate snapshots, drafts, and domain blockers.")
+    if handoff["functional_gap_repairs"]:
+        lines.append("\nOBSERVED FUNCTIONAL GAPS — repair only the failing paths")
+        for r in handoff["functional_gap_repairs"]:
+            lines.append(f"- [{r['owner']}; {r['capability']}] {r['proposal']}")
+            lines.append("  Failed observation roles: "+", ".join(r["failed_roles"]))
+            lines.append("  Retest: "+r["acceptance_test"])
+    if handoff["functional_verification_counts"]:
+        lines.append("Functional verification: preserve verified paths; do not repair unobserved, simulation-only or domain-undetermined paths as confirmed defects.")
     if plan["unknown_goal"]:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
     lines.extend(["","Verification: "+plan["release_gate"]]+plan["policy"])
     prompt="\n".join(lines)+"\n"

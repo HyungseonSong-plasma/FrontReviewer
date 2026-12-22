@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.30
+# FrontReviewer — Principle & Inference Core v0.31
+
+## v0.31 — Functional gap verification
+
+Derive scenario-specific observation obligations from declared and static
+consequence graphs; require a separately sealed expected-outcome contract,
+observed baseline, actual trigger, capability-specific checks and positive
+control. A bounded, opt-in offline browser runner accepts explicit marker
+bindings and reads raw values; simulations remain provisional. Only
+established-applicability browser counterexamples enter the repair handoff.
+Domain blockers, ambiguity, incomplete and conflicting evidence are not
+failures or passes. See [functional gap verification](docs-functional-gap-verification.md).
 
 ## v0.30 — Static dependency discovery
 
