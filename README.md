@@ -1,4 +1,14 @@
-# FrontReviewer — Principle & Inference Core v0.17
+# FrontReviewer — Principle & Inference Core v0.21
+
+## v0.21 — Direct HTML context and observation extraction
+
+Pass a local HTML file directly to the reviewer:
+`python -m frontreviewer.html_review mockup.html --out review.json`.
+Markup facts, authored model declarations, exact identifier links, rendered DOM
+measurements and runtime behavioral probes have distinct evidence types. An
+optional trusted local browser adapter samples explicitly declared interactions.
+Missing evidence is not a pass. See [HTML review](docs-html-review.md) for
+commands, coverage and limitations.
 
 ## v0.17 — Origin-consistent feedback
 
