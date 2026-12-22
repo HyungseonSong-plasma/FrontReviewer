@@ -274,9 +274,10 @@ def extract_html(html,*,source_kind="SOURCE_HTML",measurements=None,max_nodes=MA
                         obligations=derive(model)
                         contracts.append({"source":_ev(n,h,source_kind,script_sha256=sha(body)),"status":"DECLARED_MODEL_NOT_RENDERED",
                                           "operation_ids":list(model["operations"]),"field_ids":list(model["fields"]),
-                                          "operation_specs":{k:{"effect":v.get("effect"),"availability":v.get("availability")} for k,v in model["operations"].items()},
+                                          "operation_specs":{k:{"effect":v.get("effect"),"availability":v.get("availability"),"target_context":v.get("target_context")} for k,v in model["operations"].items()},
+                                          "field_specs":{k:{q:v.get(q) for q in ("kind","source","unit","semantic_role")} for k,v in model["fields"].items()},
                                           "field_schemas":{k:field_schema(v) for k,v in model["fields"].items()},
-                                          "contexts":[{"id":k,"goal":v["goal"],"required_actions":v.get("actions",[]),"required_fields":v.get("fields",[]),"field_conditions":v.get("field_conditions",{}),"sweep_fields":v.get("sweep_fields",[]),"validate_values":v.get("validate_values",False)} for k,v in model["contexts"].items()],
+                                          "contexts":[{"id":k,"goal":v["goal"],"required_actions":v.get("actions",[]),"required_fields":v.get("fields",[]),"field_conditions":v.get("field_conditions",{}),"sweep_fields":v.get("sweep_fields",[]),"workload":v.get("workload"),"optional_actions":v.get("optional_actions",[]),"optional_fields":v.get("optional_fields",[]),"functional_capabilities":v.get("functional_capabilities",{}),"validate_values":v.get("validate_values",False)} for k,v in model["contexts"].items()],
                                           "obligations":[{"id":o.id,"principle":o.principle,"context":o.context,"subject":o.subject,"predicate":o.predicate,"expected":o.expected} for o in obligations]})
                 except (ValueError,TypeError,KeyError,ModelError,RecursionError,AttributeError,OverflowError) as exc:
                     diagnostics.append({"kind":"embedded_json_or_contract_unrecognized","severity":"review","evidence":_ev(n,h,source_kind,error_type=type(exc).__name__)})

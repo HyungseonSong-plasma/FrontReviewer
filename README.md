@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.25
+# FrontReviewer — Principle & Inference Core v0.26
+
+## v0.26 — Goal-linked functional completion
+
+Connected page goals and workset/resource constraints derive missing functional
+capabilities, not only existing-control diagnostics. The first rule family
+derives execution policy, allocation scope, work-item identity, aggregate
+capacity validation, reconciliation and commit obligations for bounded batch
+workflows. The report supplies proof, implementation proposals and acceptance
+probes; declared policies still require runtime verification. See
+[functional completion](docs-functional-completion.md). No changes to
+Principia or Trends.
 
 ## v0.25 — Preventive Intelligence and three-arm quality trials
 

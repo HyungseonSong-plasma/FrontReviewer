@@ -164,6 +164,8 @@ def review_html(html,*,capture=None,screened=None,rules=RULES):
     try:report["embedded_adapter"]=read_embedded_adapter(html)
     except (ValueError,TypeError,KeyError,RecursionError) as exc:
         report["embedded_adapter"]={"status":"INVALID_DECLARATION","reason":type(exc).__name__}
+    from .functional_completion import infer_functional_gaps
+    report["functional_completion"]=infer_functional_gaps(source)
     return report
 
 def main():
