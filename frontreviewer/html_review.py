@@ -166,6 +166,8 @@ def review_html(html,*,capture=None,screened=None,rules=RULES):
         report["embedded_adapter"]={"status":"INVALID_DECLARATION","reason":type(exc).__name__}
     from .functional_completion import infer_functional_gaps
     report["functional_completion"]=infer_functional_gaps(source)
+    from .specification_completion import complete_specification
+    report["specification_completion"]=complete_specification(inventory=source,functional_report=report["functional_completion"])
     return report
 
 def main():

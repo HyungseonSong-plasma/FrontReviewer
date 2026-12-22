@@ -257,8 +257,17 @@ def prepare_generation(brief, semantic_adapter, source_id="brief"):
     # Give the adapter a copy, so modifying it cannot mutate the bound task.
     response=semantic_adapter(json.loads(json.dumps(task,ensure_ascii=False)))
     plan=compile_plan(task,response)
+    from .specification_completion import complete_specification,generation_handoff,build_specification_prompt
+    specification=complete_specification(brief)
+    generation=build_generation_prompt(task,response,plan)
+    spec_prompt=build_specification_prompt(specification,include_brief=False)
+    generation["prompt"]+="\n"+spec_prompt["prompt"]
+    generation["prompt_sha256"]=_hash(generation["prompt"])
+    generation["specification_sha256"]=specification["plan_sha256"]
     return {"task":task,"mapping":response,"plan":plan,
-            "generation":build_generation_prompt(task,response,plan)}
+            "generation":generation,
+            "specification_completion":specification,"specification_handoff":generation_handoff(specification),
+            "specification_prompt":spec_prompt}
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)

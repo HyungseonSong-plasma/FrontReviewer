@@ -1,4 +1,16 @@
-# FrontReviewer — Principle & Inference Core v0.26
+# FrontReviewer — Principle & Inference Core v0.27
+
+## v0.27 — Source-qualified specification completion
+
+Complete underspecified web tasks with applicable formal standards,
+reversible reference design practices, conditional functional concepts,
+and explicit domain-contract abstention. A dated curated source registry
+distinguishes normative criteria from reference and platform guidance.
+Sparse briefs, semantic scope hypotheses and declared HTML workflow context
+feed Principia-backed obligations; the preventive generation prompt now
+includes the source-qualified plan. Domain blockers generate targeted
+evidence requests without preventing independent draft work.
+See [specification completion](docs-specification-completion.md).
 
 ## v0.26 — Goal-linked functional completion
 

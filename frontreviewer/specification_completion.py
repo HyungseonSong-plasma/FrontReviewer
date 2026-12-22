@@ -1,0 +1,198 @@
+"""Evidence-based specification completion before generation and after extraction.
+
+The semantic adapter supplies scoped hypotheses; Principia derives applicable
+requirements. Source classes, missing domain dependencies and safe draft
+actions remain separate. No model training, live search, or arbitrary rewriting.
+"""
+from __future__ import annotations
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+from principia import audit, rule
+from .standard_catalog import CATALOG_VERSION,SOURCES,ROWS
+
+SCHEMA="frontreviewer.specification-completion/0.1"
+KINDS=tuple(sorted({r[0] for r in ROWS}))
+RULES=tuple(rule("SC."+r[1],[("context_kind",r[0])],("requires:"+r[1],r[2]),
+                 "Applicable scoped requirement: "+r[3]) for r in ROWS)
+BY_ID={r[1]:r for r in ROWS}
+# Narrow local discovery. These are task archetype hypotheses, never facts
+# about underlying domain behavior. A semantic host may provide other scopes.
+HINTS={
+ "input_form":r"\b(?:form|settings|configuration|setup|editor)\b|입력\s*폼|설정\s*(?:화면|창|페이지)",
+ "record_collection":r"\b(?:record|project|inventory|asset|document|task)\s+(?:management|manager|list)\b|(?:프로젝트|재고|자산|문서|작업|기록)\s*(?:관리|목록)",
+ "editable_record":r"\b(?:edit(?:ing)?\s+(?:record|settings|profile)|record\s+editor)\b|(?:기록|설정|프로필)\s*편집",
+ "batch_workset":r"\b(?:sweep|batch\s+(?:run|processing|execution|export)|parameter\s+sweep|render\s+queue)\b|일괄\s*(?:실행|처리|내보내기)|스윕",
+ "bounded_resources":r"\b(?:compute\s+resources|resource\s+allocation|resource\s+budget|cpu\s+allocation)\b|(?:자원|리소스)\s*(?:할당|설정)",
+ "modal_dialog":r"\bmodal\s+dialog\b|모달\s*(?:창|대화상자)",
+ "async_workflow":r"\b(?:job\s+monitor|job\s+queue|task\s+progress|background\s+job)\b|(?:작업|실행)\s*(?:진행률|모니터링|대기열)",
+}
+ID_RE=re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
+def _digest(x):return sha256(json.dumps(x,sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
+
+def make_specification_task(brief):
+    if not isinstance(brief,str) or not brief.strip() or len(brief)>100000:raise ValueError("A bounded nonempty brief is required")
+    body={"brief":brief,"kinds":list(KINDS),"scope_schema":{"id":"unique ID","kind":"one listed semantic task kind","start":"inclusive character offset","end":"exclusive character offset","quote":"exact substring"},
+          "instructions":["Identify only relevant task archetypes. Keep independent page/workflow scopes separate. Use exact brief anchors for each scope. If ambiguous, return no scope rather than assert domain details.","A scope is a hypothesis, not authorization. Do not infer permission, physical values, backend capabilities, or generated requirements."]}
+    return {**body,"task_sha256":_digest(body)}
+
+def _brief_scope(brief,s):
+    if not isinstance(s,dict) or set(s)!={"id","kind","start","end","quote"}:raise ValueError("Malformed semantic scope")
+    if not isinstance(s["id"],str) or not ID_RE.fullmatch(s["id"]) or s["kind"] not in KINDS:raise ValueError("Invalid scope ID or kind")
+    a,b=s["start"],s["end"]
+    if type(a) is not int or type(b) is not int or not (0<=a<b<=len(brief)) or b-a>1200 or brief[a:b]!=s["quote"]:
+        raise ValueError("Scope must anchor an exact brief span")
+    return {"id":s["id"],"kind":s["kind"],"basis":"INTERPRETED_BRIEF","evidence":{"start":a,"end":b,"quote":s["quote"]}}
+
+def _discover(brief):
+    out=[]
+    for kind,pattern in HINTS.items():
+        match=re.search(pattern,brief,re.I)
+        if match:
+            out.append({"id":"hint:"+kind,"kind":kind,"basis":"LEXICAL_HYPOTHESIS","evidence":{"start":match.start(),"end":match.end(),"quote":match.group()}})
+    return out
+
+def _from_inventory(inventory,functional):
+    out=[]
+    def add(id,kind,basis,evidence):
+        out.append({"id":id,"kind":kind,"basis":basis,"evidence":evidence})
+    # Each independently extracted form/dialog retains its own scope.
+    for f in inventory.get("forms",[]):
+        if not f.get("hidden_by_markup"):
+            add("form:"+f["subject"],"input_form","SOURCE_MARKUP",{"source_sha256":inventory.get("source_sha256"),"selector":f["selector"]})
+    for d in inventory.get("overlays",[]):
+        # Native dialog alone need not be modal; only explicitly marked modal
+        # contexts can justify the modal pattern. Do not infer from a shell.
+        if d.get("modal_declared") is True:
+            add("modal:"+d["subject"],"modal_dialog","SOURCE_MARKUP",{"source_sha256":inventory.get("source_sha256"),"selector":d["selector"]})
+    # Explicit validation contexts declare an input contract even when a
+    # JavaScript-rendered form is absent from the source DOM. Keep the known
+    # schemas as evidence; do not claim they are authoritative solver rules.
+    for i,m in enumerate(inventory.get("declared_models",[])):
+        for j,c in enumerate(m["contexts"]):
+            if c.get("validate_values") is True and c.get("required_fields"):
+                fs=c["required_fields"]
+                add(f"model:{i}:context:{j}:inputs","input_form","DECLARED_INPUT_CONTEXT",
+                    {"source":m["source"],"context":c["id"],"goal":c["goal"],
+                     "declared_field_schemas":{k:m["field_schemas"].get(k) for k in fs}})
+    for i,w in enumerate(functional.get("workflows",[])):
+        e={"source":w["source"],"edge":w["edge"],"upstream":w["upstream"],"downstream":w["downstream"]}
+        add(f"workflow:{i}:workset","batch_workset","DECLARED_WORKFLOW",e)
+        add(f"workflow:{i}:capacity","bounded_resources","DECLARED_WORKFLOW",e)
+    return out
+
+def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None):
+    """Produce a scoped, source-qualified plan. Never fill domain values by guess.
+
+    A bare goal uses limited local hints, or the host can supply exact-span
+    semantic scopes. With HTML, existing extracted evidence can seed scopes.
+    User requirements are preserved verbatim and are not rewritten by defaults.
+    """
+    if brief is None and inventory is None:raise ValueError("Need a brief or HTML inventory")
+    if brief is not None:make_specification_task(brief)
+    if semantic_scopes is not None:
+        if brief is None or not isinstance(semantic_scopes,list) or len(semantic_scopes)>40:raise ValueError("Invalid semantic scopes")
+        scopes=[_brief_scope(brief,s) for s in semantic_scopes]
+        if len({s["id"] for s in scopes})!=len(scopes):raise ValueError("Duplicate semantic scope")
+    else:scopes=_discover(brief or "")
+    if inventory is not None:
+        if functional_report is None:
+            from .functional_completion import infer_functional_gaps
+            functional_report=infer_functional_gaps(inventory)
+        scopes+=_from_inventory(inventory,functional_report)
+    # The requested frontend is assumed web only in this web-oriented engine;
+    # general accessibility constraints are not a claim of conformance.
+    if not any(s["kind"]=="web_interface" for s in scopes):
+        scopes.insert(0,{"id":"baseline:web","kind":"web_interface","basis":"WEB_ENGINE_SCOPE","evidence":{"assumption":"Web front-end target; omit if target is not web."}})
+    if len({s["id"] for s in scopes})!=len(scopes):raise ValueError("Scope ID collision")
+    if len(scopes)>4000:raise ValueError("Scope budget exceeded")
+    decisions=[];used=set()
+    for s in scopes:
+        subject=s["id"]
+        result=audit([(subject,"context_kind",s["kind"])],[],RULES,rule_order="declared")
+        for r in result["requirements"]:
+            name=r["property"].removeprefix("requires:")
+            _,_,disposition,proposal,refs,probe,dependency=BY_ID[name]
+            used.update(refs)
+            tentative=s["basis"] in ("LEXICAL_HYPOTHESIS","INTERPRETED_BRIEF","WEB_ENGINE_SCOPE")
+            if disposition=="DOMAIN_UNDETERMINED":
+                action="LEAVE_VALUE_UNSPECIFIED_AND_GATE_AFFECTED_OPERATION"
+            elif disposition=="CONDITIONAL_OPTION":
+                action="DRAFT_CONDITIONAL_CONCEPT_IF_USEFUL_GATE_REAL_OPERATION"
+            else:
+                action="DRAFT_PROVISIONALLY_IF_SCOPE_APPLIES" if tentative else "DRAFT_IF_NOT_ALREADY_IMPLEMENTED"
+            decisions.append({"scope":subject,"capability":name,"disposition":disposition,"action":action,
+                              "proposal":proposal,"sources":list(refs),"proof":r["proof"],"scope_evidence":s["evidence"],
+                              "dependency":dependency,"acceptance_test":probe,"implementation_status":"NOT_VERIFIED",
+                              "domain_decision_allowed":False if dependency else None})
+    unknown_goal=not any(s["kind"]!="web_interface" for s in scopes)
+    counts=dict(Counter(d["disposition"] for d in decisions))
+    research_queue=[{"scope":d["scope"],"capability":d["capability"],"question":d["dependency"],
+                     "status":"NEEDS_AUTHORITATIVE_CONTEXT",
+                     "preferred_sources":["Existing product/solver/API contract", "Official domain documentation or verified project evidence"],
+                     "public_search_policy":"Use only generic nonconfidential terms; do not upload private brief or source."}
+                    for d in decisions if d["dependency"]]
+    if unknown_goal:
+        research_queue.append({"scope":"goal","capability":"task_archetype",
+                               "question":"What task must the user be able to complete? Use existing project context before requesting clarification.",
+                               "status":"NEEDS_TASK_CONTEXT","preferred_sources":["Existing project context","Original user brief"],
+                               "public_search_policy":"Do not guess product-specific functionality or submit private text to public search."})
+    body={"schema":SCHEMA,"catalog_version":CATALOG_VERSION,"brief":brief,"scopes":scopes,"decisions":decisions,
+          "sources":{k:SOURCES[k] for k in sorted(used)},"counts":counts,"research_queue":research_queue,
+          "unknown_goal":unknown_goal,
+          "goal_resolution":"NEEDS_TASK_CONTEXT" if unknown_goal else "SCOPED_HYPOTHESES_OR_DECLARATIONS",
+          "release_gate":"INCOMPLETE_VERIFICATION",
+          "policy":["Preserve explicit user requirements; flag conflicts rather than silently override them.",
+                    "Do not mistake recommendations, mock controls or scope interpretations for confirmed product behavior.",
+                    "For unresolved domain dependencies, continue independent UI work; gate the affected consequential operation and request only its missing authoritative contract.",
+                    "A standard baseline applies to its actual scope. Reference practices are adjustable and platform examples are not universal requirements.",
+                    "Semantic interpretations, source applicability and actual implementation need validation; no accessibility conformance claim."]}
+    return {**body,"plan_sha256":_digest(body)}
+
+def generation_handoff(plan):
+    """Typed plan for the generation host; preserve the original brief."""
+    if not isinstance(plan,dict) or plan.get("schema")!=SCHEMA or plan.get("plan_sha256")!=_digest({k:v for k,v in plan.items() if k!="plan_sha256"}):
+        raise ValueError("Invalid or changed specification plan")
+    return {"original_brief":plan["brief"],"instructions":plan["policy"],
+            "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
+            "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
+            "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
+            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
+
+def build_specification_prompt(plan,*,include_brief=True):
+    """Standalone generation input with source-qualified draft and blocker lanes."""
+    handoff=generation_handoff(plan)
+    lines=["Preserve the original brief verbatim. Use the following scoped design completion only where applicable.",
+           "Do not turn domain blockers or platform examples into verified product facts.",""]
+    if include_brief:lines.extend(["ORIGINAL BRIEF:",plan["brief"] or "(Existing HTML context)",""])
+    lines.append("SOURCE-QUALIFIED SPECIFICATION COMPLETION")
+    for heading,key in (("Draft requirements","draft_requirements"),("Conditional concepts — mock only until resolved","conditional_choices"),("Domain decisions — leave unresolved and gate affected operations","domain_blockers")):
+        lines.append("\n"+heading)
+        for d in handoff[key]:
+            lines.append(f"- [{d['scope']}; {d['disposition']}] {d['proposal']}")
+            if d["dependency"]:lines.append("  Needed evidence: "+d["dependency"])
+            for ref in d["sources"]:
+                src=plan["sources"][ref]
+                lines.append(f"  Source ({src['class']}): {src['authority']} — {src['url']}")
+    if plan["unknown_goal"]:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
+    lines.extend(["","Verification: "+plan["release_gate"]]+plan["policy"])
+    prompt="\n".join(lines)+"\n"
+    return {"prompt":prompt,"prompt_sha256":sha256(prompt.encode()).hexdigest(),"specification_sha256":plan["plan_sha256"]}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--brief",type=Path);p.add_argument("--html",type=Path)
+    p.add_argument("--scopes",type=Path);p.add_argument("--out",type=Path,required=True)
+    a=p.parse_args()
+    inv=None
+    if a.html:
+        from .html_extractor import extract_html
+        inv=extract_html(a.html.read_text(encoding="utf8"))
+    plan=complete_specification(a.brief.read_text(encoding="utf8") if a.brief else None,
+                                semantic_scopes=json.loads(a.scopes.read_text()) if a.scopes else None,inventory=inv)
+    a.out.write_text(json.dumps({"plan":plan,"generation_handoff":generation_handoff(plan),"generation_prompt":build_specification_prompt(plan)},ensure_ascii=False,indent=2),encoding="utf8")
+
+if __name__=="__main__":main()

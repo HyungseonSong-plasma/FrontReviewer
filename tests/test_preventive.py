@@ -140,6 +140,8 @@ class PreventiveTests(unittest.TestCase):
         result=prepare_generation(BRIEF,adapter)
         self.assertEqual(len(calls),1)
         self.assertEqual(result["plan"]["plan_sha256"],result["generation"]["plan_sha256"])
+        self.assertIn("SOURCE-QUALIFIED SPECIFICATION COMPLETION",result["generation"]["prompt"])
+        self.assertEqual(result["generation"]["specification_sha256"],result["specification_completion"]["plan_sha256"])
 
     def test_unique_quote_resolves_offsets(self):
         m=copy.deepcopy(self.m);a=m["scopes"][0]["facts"][0]["anchors"][0]

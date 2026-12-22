@@ -261,7 +261,7 @@ def extract_html(html,*,source_kind="SOURCE_HTML",measurements=None,max_nodes=MA
             table_rows.append({"subject":subject(n),"selector":n.path,"selected_declared":n.attrs["aria-selected"],"keyboard_target_declared":n.attrs.get("tabindex")=="0","declared_markers":{k:n.attrs[k] for k in ("data-record","data-review-record","data-row","id") if k in n.attrs}})
             context(n,"selectable_table_row",[["interaction","select_record"],["surface","table_row"]],selected_declared=n.attrs["aria-selected"])
         if n.tag=="dialog" or _role(n) in ("dialog","alertdialog"):
-            overlays.append({"subject":subject(n),"selector":n.path,"native_dialog":n.tag=="dialog","open_declared":("open" in n.attrs) if n.tag=="dialog" else None,"hidden_by_markup":doc.hidden_markup(n)})
+            overlays.append({"subject":subject(n),"selector":n.path,"native_dialog":n.tag=="dialog","modal_declared":n.attrs.get("aria-modal")=="true","open_declared":("open" in n.attrs) if n.tag=="dialog" else None,"hidden_by_markup":doc.hidden_markup(n)})
             context(n,"dialog",[],requires_runtime=True)
         if n.tag=="script":
             typ=n.attrs.get("type","").lower().split(";")[0].strip();body=doc.raw_text(n)
