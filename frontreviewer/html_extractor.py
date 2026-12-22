@@ -203,7 +203,7 @@ def extract_html(html,*,source_kind="SOURCE_HTML",measurements=None,max_nodes=MA
         ctl={"subject":subject(n),"selector":n.path,"tag":n.tag,"role":role or None,"name_candidate":name,"name_origin":origin,
              "hidden_by_markup":hidden,"disabled_declared":disabled,"native_control":native,"native_required_declared":"required" in a,"required_declared":"required" in a or a.get("aria-required")=="true",
              "action_hints":sorted(set(m.lower() for m in ACTION_LEXICAL.findall(name))),
-             "declared_markers":{k:a[k] for k in ("data-action","data-field","data-effect","data-context","data-review-target") if k in a},
+             "declared_markers":{k:a[k] for k in ("data-action","data-field","data-effect","data-context","data-review-target","data-record","data-review-record","data-select","data-project","data-row") if k in a},
              "declared_state":{k:a[k] for k in ("aria-selected","aria-checked","aria-pressed","aria-expanded","aria-current","aria-invalid","tabindex","checked","readonly") if k in a},
              "input_constraints":{k:a[k] for k in ("type","min","max","step","minlength","maxlength","pattern","multiple","autocomplete") if k in a},
              "region_subject":next((subject(p) for p in doc.ancestors(n) if p.tag in {"fieldset","section","nav","aside","main","article","dialog","form"} or _role(p) in {"region","group","navigation","dialog","alertdialog","form"}),None),
@@ -258,7 +258,7 @@ def extract_html(html,*,source_kind="SOURCE_HTML",measurements=None,max_nodes=MA
         if (n.tag=="tr" or _role(n)=="row") and n.attrs.get("aria-selected") in ("true","false") and not doc.hidden_markup(n) and any(p.tag=="table" or _role(p) in ("grid","table","treegrid") for p in doc.ancestors(n)):
             fact(n,"interaction","select_record","row explicitly declares aria-selected")
             fact(n,"surface","table_row","row is within a table or grid")
-            table_rows.append({"subject":subject(n),"selector":n.path,"selected_declared":n.attrs["aria-selected"],"keyboard_target_declared":n.attrs.get("tabindex")=="0"})
+            table_rows.append({"subject":subject(n),"selector":n.path,"selected_declared":n.attrs["aria-selected"],"keyboard_target_declared":n.attrs.get("tabindex")=="0","declared_markers":{k:n.attrs[k] for k in ("data-record","data-review-record","data-row","id") if k in n.attrs}})
             context(n,"selectable_table_row",[["interaction","select_record"],["surface","table_row"]],selected_declared=n.attrs["aria-selected"])
         if n.tag=="dialog" or _role(n) in ("dialog","alertdialog"):
             overlays.append({"subject":subject(n),"selector":n.path,"native_dialog":n.tag=="dialog","open_declared":("open" in n.attrs) if n.tag=="dialog" else None,"hidden_by_markup":doc.hidden_markup(n)})

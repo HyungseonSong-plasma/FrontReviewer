@@ -31,7 +31,7 @@ def _check_capture(html,capture):
     if capture.get("status") not in {"CAPTURED","UNAVAILABLE"}:raise ValueError("Unknown capture status")
     if not all(isinstance(capture.get(k,[]),list) for k in ("runtime_facts","runtime_probes")):raise ValueError("Invalid capture packet")
     if capture["status"]=="UNAVAILABLE":
-        if any(capture.get(k) for k in ("dom","measurements","runtime_facts","runtime_probes")):raise ValueError("Unavailable capture cannot contain observations")
+        if any(capture.get(k) for k in ("dom","measurements","runtime_facts","runtime_probes","native_validity")):raise ValueError("Unavailable capture cannot contain observations")
         return None
     dom=capture.get("dom")
     if not isinstance(dom,str) or sha(dom)!=capture.get("dom_sha256"):raise ValueError("DOM digest mismatch")
@@ -50,6 +50,23 @@ def _check_capture(html,capture):
         if not isinstance(subject,str) or subject not in subjects or not isinstance(e,dict) or e.get("source_sha256")!=capture["dom_sha256"]:
             raise ValueError("Runtime entry must reference a subject and exact DOM digest")
         if e.get("selector")!=subjects[subject]:raise ValueError("Runtime entry must reference its DOM selector")
+    if "native_validity" in capture:
+        from .native_validity import candidates
+        from collections import Counter
+        session=capture["native_validity"]
+        if not isinstance(session,dict) or not isinstance(session.get("trials"),list):raise ValueError("Invalid native validity packet")
+        known={c["id"]:c for c in candidates(inventory)}
+        seen=set()
+        for t in session["trials"]:
+            if not isinstance(t,dict) or not isinstance(t.get("id"),str) or t["id"] not in known or t["id"] in seen:raise ValueError("Unknown or duplicate native trial")
+            seen.add(t["id"]);c=known[t["id"]];e=t.get("evidence")
+            if t.get("status") not in {"pass","mismatch","unobserved"} or t.get("subject")!=c["subject"] or t.get("property")!="native_validity" or not isinstance(e,dict) or e.get("source_sha256")!=c["source_sha256"] or e.get("selector")!=c["selector"] or e.get("vector")!=c["vector"]:raise ValueError("Native trial identity or evidence mismatch")
+            if t["status"] in {"pass","mismatch"}:
+                after=e.get("after",{})
+                flag=after.get(c["vector"]["expected_validity_flag"]) if isinstance(after,dict) else None
+                if e.get("test_value_accepted") is not True or type(flag) is not bool or type(after.get("valid")) is not bool or (t["status"]=="pass")!=(flag and after["valid"] is False):
+                    raise ValueError("Native result does not match supplied measurements")
+        if session.get("counts")!=dict(Counter(t["status"] for t in session["trials"])):raise ValueError("Native counts mismatch")
     return inventory
 
 def _audit(inventory,roster,extra_facts=(),extra_probes=()):
@@ -119,13 +136,15 @@ def review_html(html,*,capture=None,screened=None,rules=RULES):
     active=_audit(selected,rules,extra_facts,extra_probes)
     source_audit=_audit(source,rules) if rendered is not None else active
     provisional=bool(source["scripts"]) and rendered is None
-    status="SOURCE_ONLY" if rendered is None else ("RENDERED_WITH_PROBES" if extra_probes else "RENDERED_SNAPSHOT")
+    native_counts=capture.get("native_validity",{}).get("counts",{}) if rendered is not None else {}
+    status="SOURCE_ONLY" if rendered is None else ("RENDERED_WITH_PROBES" if extra_probes or native_counts.get("pass") or native_counts.get("mismatch") else "RENDERED_SNAPSHOT")
     plan=_plan(selected,active)
     report={"schema":SCHEMA,"status":status,"input_sha256":source["source_sha256"],"source_inventory":source,
             "rendered_inventory":rendered,"selected_audit":active,"source_audit":source_audit if rendered is not None else None,
             "runtime_fact_evidence":extra_facts,
+            "native_validity":capture.get("native_validity") if rendered is not None else None,
             "browser_status":capture["status"] if capture is not None else "NOT_REQUESTED",
-            "capture_metadata":{k:v for k,v in capture.items() if k not in {"dom","measurements","runtime_facts","runtime_probes"}} if capture is not None else None,
+            "capture_metadata":{k:v for k,v in capture.items() if k not in {"dom","measurements","runtime_facts","runtime_probes","native_validity"}} if capture is not None else None,
             "source_only_dynamic":provisional,"source_mismatch_classification":"SOURCE_DIAGNOSTIC_NOT_RUNTIME_VERDICT" if source["scripts"] else "MARKUP_DIAGNOSTIC",
             "probe_plan":plan,"intent_demands":_intent_demands(selected),
             "model_marker_links":match_model_markers(source["declared_models"],selected),
@@ -133,13 +152,18 @@ def review_html(html,*,capture=None,screened=None,rules=RULES):
             "release_gate":"INCOMPLETE_COVERAGE",
             "summary":{"source":source["summary"],"rendered":rendered["summary"] if rendered is not None else None,
                        "selected_check_counts":active["counts"],"required_unobserved":len(plan),"intent_demands":len(_intent_demands(selected)),
-                       "runtime_observed_probes":sum(p["status"]=="observed" for p in extra_probes)},
+                       "runtime_observed_probes":sum(p["status"]=="observed" for p in extra_probes),"native_validity_counts":native_counts},
             "boundary":"Source and snapshot markup diagnostics are not full browser accessibility or business-workflow verification. Imported capture data is structurally bound, not independently authenticated. Missing evidence is not a pass. No rule activation or source repair."}
     if screened is not None:
         preview=_audit(selected,preview_roster(screened,rules=rules),extra_facts,extra_probes)
         report["inactive_preview"]={"audit":preview,"probe_plan":_plan(selected,preview),"activation":"NOT_EXECUTED"}
     from .scenario_planner import generate_html_plan
     report["scenario_plan"]=generate_html_plan(report)
+    from .adapter_binding import discover_dom_bindings,read_embedded_adapter
+    report["adapter_candidates"]=discover_dom_bindings(selected)
+    try:report["embedded_adapter"]=read_embedded_adapter(html)
+    except (ValueError,TypeError,KeyError,RecursionError) as exc:
+        report["embedded_adapter"]={"status":"INVALID_DECLARATION","reason":type(exc).__name__}
     return report
 
 def main():
@@ -153,17 +177,19 @@ def main():
     parser.add_argument("--viewport",default="1280x800")
     parser.add_argument("--execute-scripts",action="store_true",help="Only for trusted local HTML")
     parser.add_argument("--interactive",action="store_true",help="Opt in to bounded local row/dialog actions")
+    parser.add_argument("--native-only",action="store_true",help="Use interactive budget for native validity probes only")
     parser.add_argument("--capture-out",type=Path)
     parser.add_argument("--screened",type=Path,help="Optional inactive candidate roster screen")
     a=parser.parse_args()
-    if not a.browser and (a.execute_scripts or a.interactive or a.browser_executable or a.capture_out):parser.error("Browser options require --browser")
+    if not a.browser and (a.execute_scripts or a.interactive or a.browser_executable or a.capture_out or a.native_only):parser.error("Browser options require --browser")
     if a.interactive and not a.execute_scripts:parser.error("--interactive requires --execute-scripts")
+    if a.native_only and not a.interactive:parser.error("--native-only requires --interactive")
     html=a.html.read_text(encoding="utf-8")
     capture=None
     if a.browser:
         try:viewport=tuple(map(int,a.viewport.lower().split("x")))
         except ValueError:parser.error("Viewport must be WIDTHxHEIGHT")
-        capture=capture_html(html,viewport=viewport,executable_path=a.browser_executable,execute_scripts=a.execute_scripts,interactive=a.interactive)
+        capture=capture_html(html,viewport=viewport,executable_path=a.browser_executable,execute_scripts=a.execute_scripts,interactive=a.interactive,native_only=a.native_only)
         if a.capture_out:
             with a.capture_out.open("x",encoding="utf8") as f:json.dump(capture,f,ensure_ascii=False,indent=2)
     elif a.capture:capture=json.loads(a.capture.read_text(encoding="utf8"))
@@ -171,6 +197,6 @@ def main():
     with a.out.open("x",encoding="utf8") as f:json.dump(report,f,ensure_ascii=False,indent=2);f.write("\n")
     print(report["status"],report["summary"]["selected_check_counts"],"coverage:",report["release_gate"])
     # 2 means this audit alone never certifies full product quality.
-    return 1 if report["selected_audit"]["gate"]=="blocked" and not report["source_only_dynamic"] else 2
+    return 1 if (report["selected_audit"]["gate"]=="blocked" and not report["source_only_dynamic"]) or report["summary"]["native_validity_counts"].get("mismatch") else 2
 
 if __name__=="__main__":raise SystemExit(main())

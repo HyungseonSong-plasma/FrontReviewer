@@ -7,7 +7,7 @@ from collections import Counter,defaultdict
 import json
 from .html_extractor import sha
 from .workflow_scenarios import value_vectors
-from .value_validation import finite_number
+from .native_validity import candidates as native_candidates
 
 SCHEMA="frontreviewer.scenario-plan/0.1"
 PROCEDURES={
@@ -65,26 +65,12 @@ def generate_html_plan(report,*,max_cases=1000):
             PROCEDURES["commit"][0],PROCEDURES["commit"][1],"NEEDS_INTENT",binding=binding)
         if dismisses:add("lexical_workflow_candidate",region,"dismiss",{"inventory_sha256":inv["source_sha256"]},
                          PROCEDURES["dismiss"][0],PROCEDURES["dismiss"][1],"NEEDS_INTENT",binding=binding)
-    # Native validity declarations are not proof of application validation.
-    # Include hidden controls as conditional candidates, not active inputs.
-    for c in inv["controls"]:
-        if c["tag"] not in ("input","select","textarea") or "readonly" in c["declared_state"] or c["disabled_declared"]:continue
-        constraints=c["input_constraints"];typ=constraints.get("type","text").lower()
-        if typ in ("button","submit","reset","hidden","image","file","range","color"):continue
-        vectors=[]
-        if c.get("native_required_declared") and typ not in ("checkbox","radio"):
-            vectors.append({"case":"empty","value":"","expected_validity_flag":"valueMissing"})
-        if typ=="number":
-            for name,flag,sign in (("min","rangeUnderflow",-1),("max","rangeOverflow",1)):
-                n=finite_number(constraints.get(name))
-                if n is not None:
-                    v=n+sign*max(1,abs(n)*1e-12)
-                    if finite_number(v) is not None and v!=n:vectors.append({"case":name,"value":str(v),"expected_validity_flag":flag})
-        for vector in vectors:
-            add("native_validity_candidate",c["subject"],"native_validity",{"inventory_sha256":inv["source_sha256"],"selector":c["selector"]},
-                ["establish active native control","enter boundary value","read willValidate and validity flags without submission"],
-                ["rendered active control","native validity adapter","input accepts the test value"],"NEEDS_BROWSER_ADAPTER",
-                vector=vector,hidden_by_markup=c["hidden_by_markup"],boundary="Native control validity only; not a product commit verdict.")
+    # Shared candidate generator drives both plan and actual browser trials.
+    for c in native_candidates(inv):
+        add("native_validity_candidate",c["subject"],"native_validity",{"inventory_sha256":inv["source_sha256"],"selector":c["selector"]},
+            ["establish active native control","enter boundary value","read willValidate and validity flags without submission"],
+            ["rendered active control","input accepts the test value"],"NEEDS_ACTIVATION" if c["hidden_by_markup"] else "BROWSER_PROBE_CANDIDATE",
+            vector=c["vector"],hidden_by_markup=c["hidden_by_markup"],native_trial_id=c["id"],boundary="Native control validity only; not a product commit verdict.")
     # Explicit field schemas produce invalid values, but the active context
     # and actual commit path remain prerequisites. No default value assumed.
     for model in src["declared_models"]:

@@ -1,4 +1,14 @@
-# FrontReviewer — Principle & Inference Core v0.22
+# FrontReviewer — Principle & Inference Core v0.23
+
+## v0.23 — Declarative adapters and browser probe execution
+
+HTML review discovers regional field/action/record binding candidates.
+Explicit authored mappings compile into a reusable synchronous JS-state
+adapter without product-specific test code. An optional embedded JSON
+declaration supports new mock-ups. Native browser validity and explicitly
+instrumented browser workflow drivers are separate observation lanes.
+See [adapter bindings](docs-adapter-bindings.md) for interfaces, trust
+requirements, and the FrontReviewer/Principia/external-runtime boundaries.
 
 ## v0.22 — Automatic probe generation and execution
 

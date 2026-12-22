@@ -25,8 +25,10 @@ persistence, authorization, or business policy are made from label text.
 
 The existing optional Chromium adapter can sample row targets, explicit
 keyboard targets and linked dialogs. It does not yet execute arbitrary
-workflow or native-validity plans. There is no real-browser certification
-from a source-only report.
+arbitrary business workflow plans. In v0.23 native validity candidates can be
+sampled separately, and explicitly instrumented synchronous mock-ups can use
+a declarative browser workflow driver; see [adapter bindings](docs-adapter-bindings.md).
+There is no real-browser certification from a source-only report.
 
 ## 2. Execute automatically generated record editor experiments
 

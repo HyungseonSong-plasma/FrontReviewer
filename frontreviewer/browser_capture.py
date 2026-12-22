@@ -49,8 +49,24 @@ def _unavailable(html,reason):
     return {"schema":SCHEMA,"status":"UNAVAILABLE","input_sha256":sha(html),"reason":reason,
             "runtime_facts":[],"runtime_probes":[],"boundary":"No rendered DOM or browser observation exists."}
 
-def capture_html(html,*,executable_path=None,viewport=(1280,800),execute_scripts=False,interactive=False,max_interactions=12):
+def open_offline_page(browser,html,viewport,*,execute_scripts):
+    """Fresh offline local browser context. Not a general-purpose sandbox."""
+    context=browser.new_context(viewport={"width":viewport[0],"height":viewport[1]},
+                                java_script_enabled=execute_scripts,offline=True,service_workers="block",accept_downloads=False)
+    try:
+        context.route("**/*",lambda route:route.abort())
+        page=context.new_page()
+        context.on("page",lambda p:p.close() if p!=page else None)
+        page.set_default_timeout(2500)
+        page.set_content(html,wait_until="domcontentloaded",timeout=10000)
+        if page.url!="about:blank":raise RuntimeError("HTML initiated unexpected navigation")
+        return context,page
+    except Exception:
+        context.close();raise
+
+def capture_html(html,*,executable_path=None,viewport=(1280,800),execute_scripts=False,interactive=False,max_interactions=12,native_only=False):
     if not isinstance(html,str) or len(html.encode("utf8"))>MAX_BYTES:raise ValueError("HTML size limit")
+    if native_only and not interactive:raise ValueError("Native-only probing requires interactive mode")
     if interactive and not execute_scripts:raise ValueError("Interactive probing requires explicitly trusted executable HTML")
     if any(type(v) is not int or not 240<=v<=4096 for v in viewport) or len(viewport)!=2:raise ValueError("Invalid viewport")
     if type(max_interactions) is not int or not 1<=max_interactions<=30:raise ValueError("Invalid interaction limit")
@@ -65,21 +81,7 @@ def capture_html(html,*,executable_path=None,viewport=(1280,800),execute_scripts
             browser=pw.chromium.launch(**kwargs)
             try:
                 def new_page():
-                    # A fresh browser context per trial prevents prior mutations
-                    # from contaminating the next probe.
-                    context=browser.new_context(viewport={"width":viewport[0],"height":viewport[1]},
-                                                java_script_enabled=execute_scripts,offline=True,
-                                                service_workers="block",accept_downloads=False)
-                    try:
-                        context.route("**/*",lambda route:route.abort())
-                        page=context.new_page()
-                        context.on("page",lambda p:p.close() if p!=page else None)
-                        page.set_default_timeout(2500)
-                        page.set_content(html,wait_until="domcontentloaded",timeout=10000)
-                        if page.url!="about:blank":raise RuntimeError("HTML initiated unexpected navigation")
-                        return context,page
-                    except Exception:
-                        context.close();raise
+                    return open_offline_page(browser,html,viewport,execute_scripts=execute_scripts)
                 context,page=new_page()
                 try:snapshot=page.evaluate(MEASURE_JS)
                 finally:context.close()
@@ -93,6 +95,11 @@ def capture_html(html,*,executable_path=None,viewport=(1280,800),execute_scripts
                 inventory=extract_html(snapshot["dom"],source_kind="RENDERED_DOM")
                 probes=result["runtime_probes"];facts=result["runtime_facts"]
                 budget=max_interactions
+                if native_only:
+                    from .native_validity import sample_native_trials
+                    result["native_validity"]=sample_native_trials(inventory,new_page,budget=budget)
+                    result["interaction_budget_remaining"]=budget-result["native_validity"]["used"]
+                    return result
                 def add_probe(subject,prop,status,evidence,observed=None):
                     p={"id":"runtime:"+subject+":"+prop,"subject":subject,"property":prop,"status":status,
                        "evidence":{"source_sha256":dom_hash,"source_kind":"EXECUTED_BROWSER","viewport":snapshot["viewport"],**evidence}}
@@ -196,6 +203,12 @@ def capture_html(html,*,executable_path=None,viewport=(1280,800),execute_scripts
                         add_probe(subject,"focus_restoration","unobserved",{"selector":selector,"reason":"open/close prerequisite not established"})
                     finally:
                         if c is not None:c.close()
+                # Use any remaining interaction budget for independent
+                # native validity trials. No business commit is ever clicked.
+                from .native_validity import sample_native_trials
+                native=sample_native_trials(inventory,new_page,budget=budget)
+                result["native_validity"]=native
+                budget-=native["used"]
                 result["interaction_budget_remaining"]=budget
                 return result
             finally:browser.close()

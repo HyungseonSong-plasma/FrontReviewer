@@ -84,7 +84,7 @@ class WorkflowScenarios(unittest.TestCase):
         r=review_html('<section><label>Count<input type="number" min="1"></label><button>Save</button><button>Discard</button></section>')
         statuses=r["scenario_plan"]["counts"]
         self.assertEqual(statuses["NEEDS_INTENT"],2)
-        self.assertEqual(statuses["NEEDS_BROWSER_ADAPTER"],1)
+        self.assertEqual(statuses["BROWSER_PROBE_CANDIDATE"],1)
         self.assertNotIn("draft", {x["property"] for x in r["selected_audit"]["requirements"]})
     def test_table_plan_scoped(self):
         r=review_html('<table><tr aria-selected="false"><td>A</td></tr><tr><td>B</td></tr></table>')
@@ -94,6 +94,6 @@ class WorkflowScenarios(unittest.TestCase):
     def test_hidden_native_constraint_is_conditional(self):
         r=review_html('<form hidden><label>Person<input required></label></form>')
         c=r["scenario_plan"]["scenarios"][0]
-        self.assertTrue(c["hidden_by_markup"]);self.assertEqual(c["status"],"NEEDS_BROWSER_ADAPTER")
+        self.assertTrue(c["hidden_by_markup"]);self.assertEqual(c["status"],"NEEDS_ACTIVATION")
 
 if __name__=="__main__":unittest.main()
