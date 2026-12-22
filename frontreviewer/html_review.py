@@ -168,6 +168,7 @@ def review_html(html,*,capture=None,screened=None,rules=RULES):
     report["functional_completion"]=infer_functional_gaps(source)
     from .specification_completion import complete_specification
     report["specification_completion"]=complete_specification(inventory=source,functional_report=report["functional_completion"])
+    report["consequence_reasoning"]=report["specification_completion"]["consequence_reasoning"]
     return report
 
 def main():

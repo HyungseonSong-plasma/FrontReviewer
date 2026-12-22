@@ -84,7 +84,7 @@ def _from_inventory(inventory,functional):
         add(f"workflow:{i}:capacity","bounded_resources","DECLARED_WORKFLOW",e)
     return out
 
-def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None,discovery_report=None):
+def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None,discovery_report=None,consequence_graph=None):
     """Produce a scoped, source-qualified plan. Never fill domain values by guess.
 
     A bare goal uses limited local hints, or the host can supply exact-span
@@ -154,7 +154,21 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
     if discovery_report is not None:
         from .standard_discovery import attach_discovery
         plan=attach_discovery(plan,discovery_report)
-    return plan
+    from .consequence_reasoning import graph_from_inventory,graph_from_specification,analyze_consequences
+    if consequence_graph is None:
+        consequence_graph=graph_from_inventory(inventory,functional_report) if inventory is not None else graph_from_specification(plan)
+        if not consequence_graph["nodes"] and brief:
+            consequence_graph=graph_from_specification(plan)
+    else:
+        # Explicit host mappings remain source-bound. Use an exact brief or
+        # the original HTML source hash, never an unrelated graph.
+        anchors={sha256(brief.encode()).hexdigest()} if brief is not None else set()
+        if inventory is not None:anchors.add(inventory.get("source_sha256"))
+        if consequence_graph.get("source_sha256") not in anchors:raise ValueError("Consequence graph belongs to another source")
+    report=analyze_consequences(consequence_graph)
+    plan.pop("plan_sha256")
+    plan["consequence_reasoning"]=report
+    return {**plan,"plan_sha256":_digest(plan)}
 
 def generation_handoff(plan):
     """Typed plan for the generation host; preserve the original brief."""
@@ -164,7 +178,7 @@ def generation_handoff(plan):
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
-            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
+            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":plan.get("consequence_reasoning",{}).get("requirements",[]),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
 
 def build_specification_prompt(plan,*,include_brief=True):
     """Standalone generation input with source-qualified draft and blocker lanes."""
@@ -181,6 +195,15 @@ def build_specification_prompt(plan,*,include_brief=True):
             for ref in d["sources"]:
                 src=plan["sources"][ref]
                 lines.append(f"  Source ({src['class']}): {src['authority']} — {src['url']}")
+    if handoff["consequence_requirements"]:
+        lines.append("\nCROSS-STATE CONSEQUENCES — provisional, scoped, not runtime facts")
+        for r in handoff["consequence_requirements"]:
+            lines.append(f"- [{r['owner']}; {r['status']}] {r['proposal']}")
+            if r["conditional_dependencies"]:
+                lines.append("  Conditional route context (independent route also exists): " + "; ".join(r["conditional_dependencies"]) if r["has_unconditional_path"] else "  Conditional context: "+"; ".join(r["conditional_dependencies"]))
+            if r["declared_policy"]:lines.append("  Existing declaration: verify before adding a duplicate.")
+            lines.append("  Verify: "+r["acceptance_test"])
+        lines.append("Do not consider downstream operations verified, and do not invent backend contracts. Preserve independent/draft state.")
     if plan["unknown_goal"]:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
     lines.extend(["","Verification: "+plan["release_gate"]]+plan["policy"])
     prompt="\n".join(lines)+"\n"

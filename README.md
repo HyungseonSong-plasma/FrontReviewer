@@ -1,4 +1,17 @@
-# FrontReviewer — Principle & Inference Core v0.28
+# FrontReviewer — Principle & Inference Core v0.29
+
+## v0.29 — Consequence reasoning
+
+Typed state dependency graphs propagate potential changes across page
+boundaries to a fixed point. Principia-backed relation/effect rules derive
+scoped capabilities and acceptance probes (identity reconciliation, stale
+derived state, aggregate capacity, preflight/readiness, result provenance,
+projection and permission dependencies). Preserve alternative conditional
+paths, draft isolation and unrelated scopes. The source adapter detects
+declared workset/resource/commit relationships; a sparse brief can seed
+provisional workset or collection paths, and an exact-span host semantic
+graph supports new domains. The generation handoff and HTML review include
+the new lane. See [consequence reasoning](docs-consequence-reasoning.md).
 
 ## v0.28 — Standard discovery
 
