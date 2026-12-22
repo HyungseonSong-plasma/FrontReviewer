@@ -84,7 +84,7 @@ def _from_inventory(inventory,functional):
         add(f"workflow:{i}:capacity","bounded_resources","DECLARED_WORKFLOW",e)
     return out
 
-def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None,discovery_report=None,consequence_graph=None):
+def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None,discovery_report=None,consequence_graph=None,static_dependency_graph=None):
     """Produce a scoped, source-qualified plan. Never fill domain values by guess.
 
     A bare goal uses limited local hints, or the host can supply exact-span
@@ -168,6 +168,10 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
     report=analyze_consequences(consequence_graph)
     plan.pop("plan_sha256")
     plan["consequence_reasoning"]=report
+    if static_dependency_graph is not None:
+        if inventory is None or static_dependency_graph.get("source_sha256")!=inventory.get("source_sha256") or static_dependency_graph.get("source_kind")!="STATIC_DEPENDENCY_HYPOTHESIS":
+            raise ValueError("Static dependency graph requires matching HTML inventory")
+        plan["static_consequence_reasoning"]=analyze_consequences(static_dependency_graph)
     return {**plan,"plan_sha256":_digest(plan)}
 
 def generation_handoff(plan):
@@ -178,7 +182,7 @@ def generation_handoff(plan):
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
-            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":plan.get("consequence_reasoning",{}).get("requirements",[]),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
+            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":plan.get("consequence_reasoning",{}).get("requirements",[]),"static_dependency_requirements":plan.get("static_consequence_reasoning",{}).get("requirements",[]),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
 
 def build_specification_prompt(plan,*,include_brief=True):
     """Standalone generation input with source-qualified draft and blocker lanes."""
@@ -204,6 +208,13 @@ def build_specification_prompt(plan,*,include_brief=True):
             if r["declared_policy"]:lines.append("  Existing declaration: verify before adding a duplicate.")
             lines.append("  Verify: "+r["acceptance_test"])
         lines.append("Do not consider downstream operations verified, and do not invent backend contracts. Preserve independent/draft state.")
+    if handoff["static_dependency_requirements"]:
+        lines.append("\nSTATIC DEPENDENCY HYPOTHESES — assess existing implementation; not confirmed missing features")
+        for r in handoff["static_dependency_requirements"]:
+            lines.append(f"- [{r['owner']}] {r['proposal']}")
+            lines.append("  Confirm applicability: "+"; ".join(r["conditional_dependencies"]))
+            lines.append("  Verify existing implementation: "+r["acceptance_test"])
+        lines.append("Do not implement a guess as a requirement. Inspect current handlers and verify the dependency; preserve deliberate snapshots, drafts, and domain blockers.")
     if plan["unknown_goal"]:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
     lines.extend(["","Verification: "+plan["release_gate"]]+plan["policy"])
     prompt="\n".join(lines)+"\n"

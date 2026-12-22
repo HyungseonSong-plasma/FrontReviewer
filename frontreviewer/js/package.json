@@ -1,0 +1,7 @@
+{
+  "name": "frontreviewer-static-js-parser",
+  "private": true,
+  "version": "0.30.0",
+  "description": "Optional AST parser for FrontReviewer. No evaluated page code.",
+  "dependencies": {"acorn": "^8.15.0"}
+}

@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.29
+# FrontReviewer — Principle & Inference Core v0.30
+
+## v0.30 — Static dependency discovery
+
+An optional parse-only JavaScript AST adapter extracts candidate data-flow,
+explicit DOM projection and boolean-guarded state-writing calls from inline
+scripts, without executing or fetching page code. Lexical scopes, bounded
+direct-call summaries and exact source spans feed a separate conditional
+consequence graph. HTML review and its generation handoff now distinguish
+static hypotheses from declared workflow obligations; neither is proof of a
+missing implementation. Install the optional Acorn parser or record parser
+unavailability. See [dependency discovery](docs-dependency-discovery.md).
 
 ## v0.29 — Consequence reasoning
 

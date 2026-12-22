@@ -105,6 +105,14 @@ def graph_from_mapping(source,mapping):
             raise ValueError("Evidence not anchored to source")
     return _graph("HOST_INTERPRETATION",task["source_sha256"],data["nodes"],data["edges"],data["scenarios"])
 
+def graph_from_static_mapping(source,mapping,*,incomplete,omitted_scopes=0):
+    """Static source hypotheses never become declared or verified capabilities."""
+    graph=graph_from_mapping(source,mapping)
+    if any(not e["conditional_dependency"] for e in graph["edges"]):
+        raise ValueError("Static dependencies require explicit limitations")
+    return _graph("STATIC_DEPENDENCY_HYPOTHESIS",graph["source_sha256"],graph["nodes"],graph["edges"],graph["scenarios"],
+                  adapter_status="INCOMPLETE_SCOPE_BUDGET" if incomplete else "COMPLETE_SUPPORTED_SCOPE",omitted_scopes=omitted_scopes)
+
 def graph_from_inventory(inventory,functional_report=None):
     """Bootstrap from the existing declared workset→bounded resource family.
 
