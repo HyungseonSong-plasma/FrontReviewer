@@ -38,3 +38,16 @@ class RecordInteractionTests(unittest.TestCase):
         r=audit([("r","interaction","select_record"),("r","surface","table_row")],
                 [("r","selection_target","label_only")])
         self.assertEqual({x["status"] for x in r["findings"]},{"mismatch","unobserved"})
+
+    def test_modality_separates_selection_from_focus(self):
+        facts=[(s,p,v) for s in ("asset","invoice") for p,v in
+               [("interaction","select_record"),("surface","table_row"),
+                ("input_modalities","pointer_and_keyboard")]]
+        r=requirements(facts)
+        for s in ("asset","invoice"):
+            self.assertIn((s,"requires:pointer_selection_feedback","selection_without_forced_inner_focus"),r)
+            self.assertIn((s,"requires:keyboard_focus_feedback","visible_focus_on_selection_target"),r)
+    def test_focus_feedback_is_scoped_not_global(self):
+        self.assertEqual(requirements([("plain","surface","table_row"),("plain","input_modalities","pointer_and_keyboard")]),set())
+        r=requirements([("row","interaction","select_record"),("row","surface","table_row")])
+        self.assertNotIn(("row","requires:pointer_selection_feedback","selection_without_forced_inner_focus"),r)

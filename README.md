@@ -1,4 +1,12 @@
-# FrontReviewer — Principle & Inference Core v0.14
+# FrontReviewer — Principle & Inference Core v0.15
+
+## v0.15 — Modality-aware selection feedback
+
+For selectable table rows with both pointer and keyboard activation, distinguish
+persistent selection emphasis from input focus. Pointer activation should not
+force duplicate inner-label focus; keyboard focus remains visible on the
+semantic target. This is not a blanket removal of browser focus outlines.
+Visual rendering requires separate browser evidence.
 
 ## v0.14 — Review-derived interaction principles
 
