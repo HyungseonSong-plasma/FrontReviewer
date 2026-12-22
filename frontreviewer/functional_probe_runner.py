@@ -7,7 +7,7 @@ The runner records observations; it does not choose expected values.
 from __future__ import annotations
 import re
 from uuid import uuid4
-from .functional_gap_verification import _check,_seal,_sha,record_trial
+from .functional_gap_verification import _check,_seal,_sha,_matches,record_trial
 from .browser_capture import open_offline_page
 from .html_extractor import MAX_BYTES
 
@@ -15,7 +15,7 @@ SCHEMA="frontreviewer.functional-probe-binding/0.1"
 ID=re.compile(r"^#[A-Za-z_][A-Za-z0-9_-]{0,119}$")
 MARKERS=re.compile(r'^(?:\[data-[a-z][a-z0-9-]{0,60}="[A-Za-z0-9_.:-]{1,120}"\]){1,4}$')
 ATTR=re.compile(r"^(?:data-[a-z][a-z0-9-]{0,60}|aria-[a-z][a-z0-9-]{0,60}|role)$")
-READS={"text","value","checked","visible","enabled","count","attribute"}
+READS={"text","value","checked","visible","enabled","count","attribute","text_value_pair"}
 
 def _selector(s):
     if not isinstance(s,str) or not (ID.fullmatch(s) or MARKERS.fullmatch(s)):raise ValueError("Use an exact ID or data marker selector")
@@ -29,12 +29,18 @@ def bind_probe(html,contract,steps):
     for s in steps:
         if not isinstance(s,dict):raise ValueError("Invalid probe step")
         op=s.get("action");_selector(s.get("selector"))
-        if op in ("click","check","uncheck"):
+        if op in ("click","check","uncheck","blur"):
             if set(s)!={"action","selector"}:raise ValueError("Unexpected action arguments")
         elif op in ("fill","select"):
             if set(s)!={"action","selector","value"} or not isinstance(s["value"],str) or len(s["value"])>512:raise ValueError("Invalid action value")
         elif op=="measure":
             read=s.get("read");keys={"action","selector","role","read"}
+            if "require_visible" in s:
+                if s["require_visible"] is not True or read=="count":raise ValueError("Invalid visibility requirement")
+                keys.add("require_visible")
+            if read=="text_value_pair":
+                keys.add("value_selector");_selector(s.get("value_selector"))
+                if s["value_selector"]==s["selector"]:raise ValueError("Paired observation requires distinct surfaces")
             if read=="attribute":
                 keys.add("attribute")
                 if not isinstance(s.get("attribute"),str) or not ATTR.fullmatch(s["attribute"]):raise ValueError("Unsupported attribute")
@@ -51,7 +57,7 @@ def bind_probe(html,contract,steps):
         raise ValueError("Trigger and positive-control UI interactions required")
     return _seal({"schema":SCHEMA,"source_sha256":_sha(html),"contract_sha256":contract["contract_sha256"],"steps":steps},"binding_sha256")
 
-def _walk(page,binding):
+def _walk(page,binding,contract=None):
     """Use Playwright-like locators; unexecuted later steps remain unobserved."""
     observations={};executed=[];error=None
     for i,s in enumerate(binding["steps"]):
@@ -64,18 +70,26 @@ def _walk(page,binding):
                 if op=="click":el.click()
                 elif op=="check":el.check()
                 elif op=="uncheck":el.uncheck()
+                elif op=="blur":el.blur()
                 elif op=="fill":el.fill(s["value"])
                 elif op=="select":el.select_option(value=s["value"])
                 else:
+                    if s.get("require_visible") and not el.is_visible():raise ValueError("Required observation is not visible")
                     read=s["read"]
-                    if read=="text":v=el.inner_text(timeout=2500)
+                    if read=="text_value_pair":
+                        other=page.locator(s["value_selector"])
+                        if other.count()!=1 or (s.get("require_visible") and not other.is_visible()):raise ValueError("Paired observation unavailable")
+                        v={"text":el.inner_text(timeout=2500),"value":other.input_value(timeout=2500)}
+                    elif read=="text":v=el.inner_text(timeout=2500)
                     elif read=="value":v=el.input_value(timeout=2500)
                     elif read=="checked":v=el.is_checked()
                     elif read=="visible":v=el.is_visible()
                     elif read=="enabled":v=el.is_enabled()
                     elif read=="attribute":v=el.get_attribute(s["attribute"],timeout=2500)
-            if op=="measure":observations[s["role"]]={"value":v,"evidence":{"binding_sha256":binding["binding_sha256"],"step":i,"selector":s["selector"],"read":s["read"],"attribute":s.get("attribute")}}
+            if op=="measure":observations[s["role"]]={"value":v,"evidence":{"binding_sha256":binding["binding_sha256"],"step":i,"selector":s["selector"],"read":s["read"],"attribute":s.get("attribute"),"require_visible":s.get("require_visible",False),"value_selector":s.get("value_selector")}}
             executed.append(i)
+            if contract is not None and op=="measure" and s["role"] in ("baseline","trigger") and not _matches(contract["checks"][s["role"]],v):
+                error={"step":i,"reason":"PRECONDITION_FAILED"};break
         except Exception as exc:
             error={"step":i,"reason":type(exc).__name__};break
     return observations,executed,error
@@ -96,7 +110,7 @@ def run_probe(html,contract,binding,*,trusted_html=False,executable_path=None,vi
             browser=pw.chromium.launch(**kwargs)
             try:
                 context,page=open_offline_page(browser,html,viewport,execute_scripts=True)
-                try:observations,executed,error=_walk(page,binding)
+                try:observations,executed,error=_walk(page,binding,contract)
                 finally:context.close()
                 trial=record_trial(contract,execution_level="LOCAL_BROWSER_UI",execution_id=str(uuid4()),observations=observations)
                 return {"status":"PARTIAL" if error else "EXECUTED","error":error,"executed_steps":executed,"browser_version":browser.version,"viewport":list(viewport),"trial":trial,

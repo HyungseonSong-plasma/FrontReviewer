@@ -380,7 +380,11 @@ class Scan:
         functions={f:{"label":(n.get("id") or {}).get("name") or f,"definition":self.anchor(n),
                       "reads":sorted(self.summary[f]["reads"]),"returns":sorted(self.summary[f]["returns"]),
                       "writes":sorted(self.summary[f]["writes"]),"boolean_return_witness":self.summary[f]["bool"]} for f,n in self.ix.fns}
-        return {"symbols":symbols,"functions":functions,"edges":self.edges,"issues":sorted(self.issues),
+        from .event_route_discovery import discover_routes,discover_templates
+        event_routes,route_limited=discover_routes(self)
+        template_markers,template_limited=discover_templates(self)
+        if route_limited or template_limited:self.truncated=True;self.issues.add("EVENT_OR_TEMPLATE_BUDGET")
+        return {"symbols":symbols,"functions":functions,"edges":self.edges,"event_routes":event_routes,"template_markers":template_markers,"issues":sorted(self.issues),
                 "analysis_status":"PARTIAL_BUDGET" if self.truncated else "BOUNDED_STATIC_ANALYSIS",
                 "summary_converged":converged,"edge_counts":dict(Counter(e["kind"] for e in self.edges))}
 

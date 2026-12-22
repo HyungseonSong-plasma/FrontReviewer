@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.31
+# FrontReviewer — Principle & Inference Core v0.32
+
+## v0.32 — Automatic functional probe binding
+
+Resolve explicit event registrations, delegated target guards, bounded
+dispatch branches and transitive may-call/write witnesses into source-bound
+UI action candidates. Markup templates retain unresolved holes; exact
+selectors are instantiated only in concrete source or separate snapshot
+surfaces, with modal and ambiguity isolation. Independently declared identity
+output contracts and finite authored native input values compile into complete
+reversible verification probes. Other expectations remain unresolved, not
+learned from the behavior under test. See [automatic binding](docs-automatic-functional-binding.md).
 
 ## v0.31 — Functional gap verification
 

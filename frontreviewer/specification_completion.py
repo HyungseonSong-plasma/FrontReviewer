@@ -187,6 +187,20 @@ def attach_functional_verification(plan,verification_plan,report):
     body["functional_gap_verification"]=report
     return {**body,"plan_sha256":_digest(body)}
 
+def attach_automatic_binding(plan,verification_plan,binding_report):
+    """Expose source-bound binding results, without silently executing tests."""
+    generation_handoff(plan)
+    from .functional_gap_verification import _check
+    _check(verification_plan,"plan_sha256");_check(binding_report,"binding_report_sha256")
+    verified=plan.get("functional_gap_verification",{})
+    if binding_report["plan_sha256"]!=verification_plan["plan_sha256"] or binding_report["source_sha256"]!=verification_plan["source_sha256"] or verified.get("plan_sha256")!=verification_plan["plan_sha256"]:
+        raise ValueError("Binding report does not match verification obligations")
+    body={k:v for k,v in plan.items() if k!="plan_sha256"}
+    body["automatic_functional_binding"]={"counts":binding_report["counts"],"automatic_case_ids":[x["case_id"] for x in binding_report["automatic_bindings"]],
+                                            "unresolved_cases":[{"case_id":x["case_id"],"owner":x["owner"],"root":x["root"],"status":x["status"],"oracle_status":x["oracle_status"],
+                                                                 "same_surface_pairs":x["same_surface_pairs"]} for x in binding_report["cases"] if x["status"]!="AUTO_BOUND"]}
+    return {**body,"plan_sha256":_digest(body)}
+
 def generation_handoff(plan):
     """Typed plan for the generation host; preserve the original brief."""
     if not isinstance(plan,dict) or plan.get("schema")!=SCHEMA or plan.get("plan_sha256")!=_digest({k:v for k,v in plan.items() if k!="plan_sha256"}):
@@ -199,7 +213,7 @@ def generation_handoff(plan):
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
-            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":unresolved("declared","consequence_reasoning"),"static_dependency_requirements":unresolved("static","static_consequence_reasoning"),"functional_gap_repairs":verification.get("repair_candidates",[]),"functional_verification_counts":verification.get("requirement_counts",{}),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
+            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":unresolved("declared","consequence_reasoning"),"static_dependency_requirements":unresolved("static","static_consequence_reasoning"),"functional_gap_repairs":verification.get("repair_candidates",[]),"functional_verification_counts":verification.get("requirement_counts",{}),"automatic_functional_binding":plan.get("automatic_functional_binding",{}),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
 
 def build_specification_prompt(plan,*,include_brief=True):
     """Standalone generation input with source-qualified draft and blocker lanes."""
@@ -240,6 +254,8 @@ def build_specification_prompt(plan,*,include_brief=True):
             lines.append("  Retest: "+r["acceptance_test"])
     if handoff["functional_verification_counts"]:
         lines.append("Functional verification: preserve verified paths; do not repair unobserved, simulation-only or domain-undetermined paths as confirmed defects.")
+    if handoff["automatic_functional_binding"]:
+        lines.append("Automatic binding: execute only source-bound, explicitly applicable mock contracts using trusted local probes. Resolve candidate pairs and unknown expected outcomes independently; do not repair an unexecuted binding.")
     if plan["unknown_goal"]:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
     lines.extend(["","Verification: "+plan["release_gate"]]+plan["policy"])
     prompt="\n".join(lines)+"\n"

@@ -122,7 +122,7 @@ def match_model_markers(declared_models,inventory):
                         "boundary":"Exact authored marker matches only; optional, compound, hidden or unmarked controls may not be linked. No action effect or context identity is established."})
     return results
 
-def review_html(html,*,capture=None,screened=None,rules=RULES,dependency_parser="auto",dependency_focus=(),functional_contracts=(),functional_trials=()):
+def review_html(html,*,capture=None,screened=None,rules=RULES,dependency_parser="auto",dependency_focus=(),functional_contracts=(),functional_trials=(),functional_binding_snapshots=()):
     """Source-only by default. Explicitly supplied capture is not authenticated.
 
     A source diagnostic is not proof that a dynamic page has the same defect
@@ -178,8 +178,15 @@ def review_html(html,*,capture=None,screened=None,rules=RULES,dependency_parser=
     fp=make_verification_plan(source["source_sha256"],report["consequence_reasoning"],report["static_consequence_reasoning"])
     fv=verify_functional_gaps(fp,functional_contracts,functional_trials)
     report["functional_verification_plan"]=fp
+    from .automatic_functional_binding import discover_functional_bindings,snapshot
+    binding_snapshots=list(functional_binding_snapshots)
+    if rendered is not None and capture.get("dom"):
+        binding_snapshots.append(snapshot(html,capture["dom"],name="browser-capture",origin="LOCAL_BROWSER_UI_CAPTURE"))
+    report["automatic_functional_binding"]=discover_functional_bindings(html,fp,report["dependency_discovery"],snapshots=binding_snapshots)
     report["functional_gap_verification"]=fv
     report["specification_completion"]=attach_functional_verification(report["specification_completion"],fp,fv)
+    from .specification_completion import attach_automatic_binding
+    report["specification_completion"]=attach_automatic_binding(report["specification_completion"],fp,report["automatic_functional_binding"])
     return report
 
 def main():
@@ -199,6 +206,7 @@ def main():
     parser.add_argument("--dependency-parser",choices=("auto","node_internal","off"),default="auto")
     parser.add_argument("--dependency-focus",action="append",default=[])
     parser.add_argument("--functional-evidence",type=Path,help="Bound contracts and raw trial receipts for this exact HTML")
+    parser.add_argument("--binding-snapshots",type=Path,help="Source-bound markup snapshots (each with explicit provenance)")
     a=parser.parse_args()
     if not a.browser and (a.execute_scripts or a.interactive or a.browser_executable or a.capture_out or a.native_only):parser.error("Browser options require --browser")
     if a.interactive and not a.execute_scripts:parser.error("--interactive requires --execute-scripts")
@@ -213,7 +221,7 @@ def main():
             with a.capture_out.open("x",encoding="utf8") as f:json.dump(capture,f,ensure_ascii=False,indent=2)
     elif a.capture:capture=json.loads(a.capture.read_text(encoding="utf8"))
     fe=json.loads(a.functional_evidence.read_text(encoding="utf8")) if a.functional_evidence else {}
-    report=review_html(html,capture=capture,screened=json.loads(a.screened.read_text(encoding="utf8")) if a.screened else None,dependency_parser=a.dependency_parser,dependency_focus=a.dependency_focus,functional_contracts=fe.get("contracts",[]),functional_trials=fe.get("trials",[]))
+    report=review_html(html,capture=capture,screened=json.loads(a.screened.read_text(encoding="utf8")) if a.screened else None,dependency_parser=a.dependency_parser,dependency_focus=a.dependency_focus,functional_contracts=fe.get("contracts",[]),functional_trials=fe.get("trials",[]),functional_binding_snapshots=json.loads(a.binding_snapshots.read_text(encoding="utf8")) if a.binding_snapshots else [])
     with a.out.open("x",encoding="utf8") as f:json.dump(report,f,ensure_ascii=False,indent=2);f.write("\n")
     print(report["status"],report["summary"]["selected_check_counts"],"coverage:",report["release_gate"])
     # 2 means this audit alone never certifies full product quality.
