@@ -1,4 +1,16 @@
-# FrontReviewer — Principle & Inference Core v0.34
+# FrontReviewer — Principle & Inference Core v0.35
+
+## v0.35 — Functional Closure Engine
+
+Recursively derive scoped capability obligations from task frames and
+explicit links using Principia's fixed point. Separate structural obligations,
+guarded design options and domain contracts. Run a structural-only closure
+and a hypothetical-guard closure; transitive guards remain visible and
+cannot become verified capability facts. A narrow bridge from the existing
+brief batch archetype handles weak workset hypotheses without assuming actual
+fan-out. Export conditional invariant templates and unresolved applicability
+questions to the pre-generation handoff, not the runtime repair lane.
+See [functional closure](docs-functional-closure.md).
 
 ## v0.34 — Task semantic structure
 

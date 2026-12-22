@@ -84,6 +84,10 @@ def _from_inventory(inventory,functional):
         add(f"workflow:{i}:capacity","bounded_resources","DECLARED_WORKFLOW",e)
     return out
 
+def _closure_archetypes(scopes):
+    # Only source-anchored original-brief hypotheses, never generated HTML.
+    return [s for s in scopes if s["kind"]=="batch_workset" and s["basis"] in ("LEXICAL_HYPOTHESIS","INTERPRETED_BRIEF")]
+
 def complete_specification(brief=None,*,semantic_scopes=None,task_semantic_mapping=None,inventory=None,functional_report=None,discovery_report=None,consequence_graph=None,static_dependency_graph=None):
     """Produce a scoped, source-qualified plan. Never fill domain values by guess.
 
@@ -165,6 +169,8 @@ def complete_specification(brief=None,*,semantic_scopes=None,task_semantic_mappi
                     "Semantic interpretations, source applicability and actual implementation need validation; no accessibility conformance claim."]}
     if task_semantics is not None:
         body["task_semantics"]=task_semantics
+        from .functional_closure import derive_functional_closure
+        body["functional_closure"]=derive_functional_closure(brief,semantics=task_semantics,archetype_hypotheses=_closure_archetypes(scopes))
         # The old unknown_goal field still concerns the legacy archetype
         # catalog, not the presence or absence of structural task meaning.
         body["business_goal_status"]=task_semantics["status"]
@@ -252,6 +258,12 @@ def generation_handoff(plan):
     if task_semantics is not None:
         from .task_semantics import check_task_semantics
         check_task_semantics(plan["brief"],task_semantics)
+    closure=plan.get("functional_closure")
+    if closure is not None:
+        from .functional_closure import check_functional_closure
+        if task_semantics is None:raise ValueError("Closure requires source task semantics")
+        check_functional_closure(plan["brief"],task_semantics,closure,archetype_hypotheses=_closure_archetypes(plan["scopes"]))
+    closure_rows=closure["requirements"] if closure is not None else []
     templates=[]
     for k in ("consequence_reasoning","static_consequence_reasoning"):
         if plan.get(k):templates.extend(invariant_templates_from_consequences(plan[k]))
@@ -263,6 +275,12 @@ def generation_handoff(plan):
         return [r for r in plan.get(source,{}).get("requirements",[]) if (lane,r["target"],r["capability"]) not in verified]
     return {"original_brief":plan["brief"],"instructions":plan["policy"],
             "task_semantics":task_semantics,"business_goal_status":plan.get("business_goal_status","NO_ORIGINAL_BRIEF"),
+            "functional_closure":closure,
+            "closure_requirements":[r for r in closure_rows if r["disposition"]=="PRINCIPLE_REQUIRED"],
+            "closure_options":[r for r in closure_rows if r["disposition"]=="CONDITIONAL_OPTION"],
+            "closure_domain_blockers":[r for r in closure_rows if r["disposition"]=="DOMAIN_UNDETERMINED"],
+            "closure_invariant_templates":closure["invariant_templates"] if closure is not None else [],
+            "closure_research_queue":closure["research_queue"] if closure is not None else [],
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
@@ -288,6 +306,36 @@ def build_specification_prompt(plan,*,include_brief=True):
             lines.append(f"- Explicit relation: {link['source']} → {link['target']} ({link['kind']}; {link['status']})")
         lines.append("Do not merge independent scopes, treat conditional frames as unconditional, or implement prohibitions. Do not invent unspecified domain policy. Unparsed units are not irrelevant: inspect original brief.")
         lines.append(f"Task coverage: {task['counts']['parsed_units']} units with frames, {task['counts']['unparsed_units']} unparsed, {task['omitted_units']} omitted by budget; not full semantic coverage.")
+    closure=handoff["functional_closure"]
+    if closure is not None and closure["requirements"]:
+        lines.append("\nFUNCTIONAL CLOSURE — recursively inferred, source-scoped design obligations")
+        lines.append("Coalesce overlapping proposals from other lanes; do not add duplicate screens or controls. Required means necessary under the interpreted task, not universally mandatory. Conditional options are not confirmed capabilities. Domain blockers remain unresolved and gate only affected operations.")
+        for heading,key in (("Structural obligations within their task","closure_requirements"),("Guarded design options — resolve applicability first","closure_options"),("Unknown domain contracts — do not invent","closure_domain_blockers")):
+            if not handoff[key]:continue
+            lines.append(heading)
+            for r in handoff[key]:
+                lines.append(f"- [{r['context_kind']}:{r['context_id']}; {r['capability']}; depth {r['derivation_depth']}] {r['proposal']}")
+                for condition in r["activation"]:
+                    if condition["kind"]=="TASK_CONDITION":lines.append(f"  Task condition: {condition['link_id']} ({condition['role']})")
+                    else:lines.append("  Task activation unresolved; do not assume unconditional applicability.")
+                if r["open_guards"]:lines.append("  Open assumptions: "+", ".join(g["id"] for g in r["open_guards"]))
+                if r["domain_dependency"]:lines.append("  Needed contract: "+r["domain_dependency"])
+                lines.append("  Verify independently: "+r["acceptance_test"])
+                if r["source_refs"]:lines.append("  Reference IDs: "+", ".join(r["source_refs"]))
+        unique_guards={g["id"]:g["question"] for r in closure["requirements"] for g in r["open_guards"]}
+        if unique_guards:
+            lines.append("Open assumptions — none established:")
+            for key,question in sorted(unique_guards.items()):lines.append(f"- {key}: {question}")
+        if closure["source_registry"]:
+            lines.append("Reference context only — not product capability evidence:")
+            for ref,src in closure["source_registry"].items():lines.append(f"- {ref} ({src['class']}): {src['authority']} — {src['url']}")
+        if handoff["closure_invariant_templates"]:
+            lines.append("Design-time invariant candidates (not runtime probes or observed defects):")
+            for i in handoff["closure_invariant_templates"]:
+                guards=", ".join(g["id"] for g in i["open_guards"])
+                lines.append(f"- [{i['context_id']}; {i['disposition']}; {i['kind']}] {i['statement']}"+(f" Open guards: {guards}." if guards else ""))
+        if closure["omitted_contexts"] or closure["skipped_contexts"] or closure["task_coverage"]["unparsed_units"] or closure["task_coverage"]["omitted_units"]:
+            lines.append("Closure coverage remains partial; inspect skipped/omitted contexts and the original brief before claiming completeness.")
     lines.append("SOURCE-QUALIFIED SPECIFICATION COMPLETION")
     for heading,key in (("Draft requirements","draft_requirements"),("Conditional concepts — mock only until resolved","conditional_choices"),("Domain decisions — leave unresolved and gate affected operations","domain_blockers")):
         lines.append("\n"+heading)
