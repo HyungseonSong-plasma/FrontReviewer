@@ -1,4 +1,14 @@
-# FrontReviewer — Principle & Inference Core v0.23
+# FrontReviewer — Principle & Inference Core v0.24
+
+## v0.24 — Independent quality score and paired benchmark
+
+FQS measures finished artifacts with fixed category weights, typed evidence,
+explicit missing-evidence intervals and critical-check flags. Predeclared
+paired trials separate the blind evaluator packet from arm assignments,
+enforce equal declared generation conditions, and distinguish retrospective
+repairs from prospective controlled A/B experiments. See
+[quality evaluation](docs-quality-evaluation.md). Scoring policy belongs to
+FrontReviewer; Principia provides generic content identity.
 
 ## v0.23 — Declarative adapters and browser probe execution
 
