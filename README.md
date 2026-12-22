@@ -1,4 +1,16 @@
-# FrontReviewer — Principle & Inference Core v0.24
+# FrontReviewer — Principle & Inference Core v0.25
+
+## v0.25 — Preventive Intelligence and three-arm quality trials
+
+A source-bound intent adapter maps the original functional brief to scoped
+root facts. The existing Principia-backed roster derives pre-generation
+design constraints, proof traces, explicit unresolved premises and blocked
+conflicts; the host can append the compiled constraints to the original brief.
+Three authored generalizations cover exact calendar dates, independent
+transaction errors and filter-affecting commits. CONTROLLED_ABC separates
+GPT-only, preventive-only and integrated review-assisted delivery. See
+[preventive intelligence](docs-preventive.md). No model training or new
+runtime dependencies; no changes to Principia or Trends.
 
 ## v0.24 — Independent quality score and paired benchmark
 

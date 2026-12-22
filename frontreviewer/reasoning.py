@@ -294,6 +294,20 @@ RULES = (
          ("requires:cancel_availability","only_applicable"), "Do not offer active cancellation when no unsaved change or new draft exists."),
     rule("R.cancel_duplicate", [("principle","contextual_action_effect"),("action_equivalence","same_pending_effect")],
          ("requires:duplicate_action","one_clear_action"), "Do not present redundant controls that abandon exactly the same pending draft."),
+    # v0.25: authored generalizations of typed value integrity, selection
+    # observability and transaction isolation. Require explicit new premises.
+    rule("P.calendar_integrity", [("value_kind","calendar_date"),("operation","commit_configuration"),("input","editable_values")],
+         ("principle","calendar_value_integrity"), "A calendar date is a typed value, not arbitrary text or a normalizing timestamp."),
+    rule("R.calendar_integrity", [("principle","calendar_value_integrity")],
+         ("requires:calendar_validation","exact_existing_date"), "Reject malformed or nonexistent calendar dates before commit; accept valid leap days and do not silently normalize overflow dates."),
+    rule("P.transaction_feedback_scope", [("transactions","independent_forms"),("feedback","validation_errors")],
+         ("principle","transaction_feedback_isolation"), "Independent form transactions own their own validation state."),
+    rule("R.transaction_feedback_scope", [("principle","transaction_feedback_isolation")],
+         ("requires:error_scope","responsible_transaction"), "Keep each validation error in its responsible form or draft; a rejected create must not contaminate the existing-record editor."),
+    rule("P.filtered_commit", [("principle","commit_target_visibility"),("mutation","can_change_filter_membership")],
+         ("principle","post_commit_selection_observability"), "A successful mutation can move the selected record out of the current filter."),
+    rule("R.filtered_commit", [("principle","post_commit_selection_observability")],
+         ("requires:post_commit_selection","visible_or_explained"), "After a filter-affecting commit, reveal the active record or explicitly explain why it is hidden and how to locate it."),
 )
 
 

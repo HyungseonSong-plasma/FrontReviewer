@@ -94,3 +94,6 @@ usage are declarations to be corroborated by run logs; absent usage is not
 proof of budget adherence. Real experiment validity still needs isolated
 generation, evidence capture, blinding and external raters. The engine does
 not call a language model, browse, or judge its own output.
+
+For the v0.25 three-arm experiment and treatment/plan identity constraints,
+see [Preventive Intelligence](docs-preventive.md#3-arm-quality-protocol).
