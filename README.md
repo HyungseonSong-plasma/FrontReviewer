@@ -1,4 +1,16 @@
-# FrontReviewer — Principle & Inference Core v0.13
+# FrontReviewer — Principle & Inference Core v0.14
+
+## v0.14 — Review-derived interaction principles
+
+Selectable table rows (only where record selection is declared) derive a full
+non-interactive row target, a keyboard-operable route, independent nested
+controls and conditional selection guards. Cancellation with lifecycle-dependent
+effects derives explicit effect labels and rollback/abandon behavior; conditional
+cancellation is available only where applicable. Equivalent pending actions derive
+one clear action. Negative scopes remain untriggered (read-only tables are not
+made selectable automatically, and independent nested actions keep their meaning).
+The rule engine still requires independently mapped observations; no browser
+rendering/keyboard behavior is inferred solely from markup.
 
 ## v0.13 — Principia release-candidate pin and observation gate
 
