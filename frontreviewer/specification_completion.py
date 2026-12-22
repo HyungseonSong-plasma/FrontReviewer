@@ -171,6 +171,8 @@ def complete_specification(brief=None,*,semantic_scopes=None,task_semantic_mappi
         body["task_semantics"]=task_semantics
         from .functional_closure import derive_functional_closure
         body["functional_closure"]=derive_functional_closure(brief,semantics=task_semantics,archetype_hypotheses=_closure_archetypes(scopes))
+        from .counterexample_discovery import discover_counterexamples
+        body["counterexample_discovery"]=discover_counterexamples(brief,semantics=task_semantics,closure=body["functional_closure"])
         # The old unknown_goal field still concerns the legacy archetype
         # catalog, not the presence or absence of structural task meaning.
         body["business_goal_status"]=task_semantics["status"]
@@ -209,6 +211,20 @@ def complete_specification(brief=None,*,semantic_scopes=None,task_semantic_mappi
             raise ValueError("Static dependency graph requires matching HTML inventory")
         plan["static_consequence_reasoning"]=analyze_consequences(static_dependency_graph)
     return {**plan,"plan_sha256":_digest(plan)}
+
+def attach_counterexample_design_projection(plan,design_source,mapping,*,source_kind="DESIGN_TEXT"):
+    """Attach host-mapped design information only, not a runtime verdict."""
+    generation_handoff(plan)
+    ce=plan.get("counterexample_discovery")
+    if ce is None:raise ValueError("Design projection needs original-brief counterexample discovery")
+    from .counterexample_design_projection import review_design_projection
+    result=review_design_projection(ce,design_source,mapping,source_kind=source_kind)
+    runtime_source=plan.get("functional_gap_verification",{}).get("source_sha256")
+    if source_kind=="HTML_SOURCE" and runtime_source is not None and result["design_sha256"]!=runtime_source:
+        raise ValueError("HTML design projection belongs to a different runtime source")
+    body={k:v for k,v in plan.items() if k!="plan_sha256"}
+    body["counterexample_design_projection"]=result
+    return {**body,"plan_sha256":_digest(body)}
 
 def attach_functional_verification(plan,verification_plan,report):
     """Attach only verification for the exact consequence obligations."""
@@ -264,6 +280,20 @@ def generation_handoff(plan):
         if task_semantics is None:raise ValueError("Closure requires source task semantics")
         check_functional_closure(plan["brief"],task_semantics,closure,archetype_hypotheses=_closure_archetypes(plan["scopes"]))
     closure_rows=closure["requirements"] if closure is not None else []
+    counterexamples=plan.get("counterexample_discovery")
+    if counterexamples is not None:
+        from .counterexample_discovery import check_counterexamples
+        if closure is None or task_semantics is None:raise ValueError("Counterexamples require a source task closure")
+        check_counterexamples(plan["brief"],task_semantics,closure,counterexamples)
+    ce_cases=counterexamples["cases"] if counterexamples is not None else []
+    design_projection=plan.get("counterexample_design_projection")
+    if design_projection is not None:
+        from .counterexample_design_projection import check_design_projection
+        if counterexamples is None:raise ValueError("Design projection needs counterexample discovery")
+        check_design_projection(counterexamples,design_projection)
+        runtime_source=plan.get("functional_gap_verification",{}).get("source_sha256")
+        if design_projection["source_kind"]=="HTML_SOURCE" and runtime_source is not None and design_projection["design_sha256"]!=runtime_source:
+            raise ValueError("HTML design projection belongs to a different runtime source")
     templates=[]
     for k in ("consequence_reasoning","static_consequence_reasoning"):
         if plan.get(k):templates.extend(invariant_templates_from_consequences(plan[k]))
@@ -281,6 +311,13 @@ def generation_handoff(plan):
             "closure_domain_blockers":[r for r in closure_rows if r["disposition"]=="DOMAIN_UNDETERMINED"],
             "closure_invariant_templates":closure["invariant_templates"] if closure is not None else [],
             "closure_research_queue":closure["research_queue"] if closure is not None else [],
+            "counterexample_discovery":counterexamples,
+            "counterexample_refinements":[r for r in ce_cases if r["status"]=="DESIGN_REFINEMENT_CANDIDATE"],
+            "counterexample_stress_cases":[r for r in ce_cases if r["status"]=="COVERAGE_STRESS_CASE"],
+            "counterexample_policy_blockers":[r for r in ce_cases if r["status"]=="DOMAIN_POLICY_UNDETERMINED"],
+            "counterexample_research_queue":counterexamples["research_queue"] if counterexamples is not None else [],
+            "counterexample_invariant_templates":counterexamples["invariant_templates"] if counterexamples is not None else [],
+            "counterexample_design_projection":design_projection,
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
@@ -336,6 +373,50 @@ def build_specification_prompt(plan,*,include_brief=True):
                 lines.append(f"- [{i['context_id']}; {i['disposition']}; {i['kind']}] {i['statement']}"+(f" Open guards: {guards}." if guards else ""))
         if closure["omitted_contexts"] or closure["skipped_contexts"] or closure["task_coverage"]["unparsed_units"] or closure["task_coverage"]["omitted_units"]:
             lines.append("Closure coverage remains partial; inspect skipped/omitted contexts and the original brief before claiming completeness.")
+    ce=handoff["counterexample_discovery"]
+    if ce is not None and ce["cases"]:
+        lines.append("\nABSTRACT COUNTEREXAMPLES — synthetic contrasts, not observed UI defects")
+        lines.append("Use these contrasts to refine the scoped specification only when their model assumptions apply. Do not copy synthetic values, policies, field names or status labels into the product as required implementation. Reuse existing features and acceptance tests; no runtime repair is established.")
+        for heading,key in (("Additional design distinctions — candidates","counterexample_refinements"),
+                            ("Stress cases for existing obligations — no duplicate feature","counterexample_stress_cases"),
+                            ("Policy divergence — resolve actual contract, do not choose a fixture policy","counterexample_policy_blockers")):
+            if not handoff[key]:continue
+            lines.append(heading)
+            for c in handoff[key]:
+                lines.append(f"- [{c['context_kind']}:{c['context_id']}; {c['model']}] {c['proposal']}")
+                if c["open_guards"]:lines.append("  Open assumptions: "+", ".join(g["id"] for g in c["open_guards"]))
+                for condition in c["activation"]:
+                    if condition["kind"]=="TASK_CONDITION":lines.append(f"  Task condition: {condition['link_id']} ({condition['role']})")
+                    else:lines.append("  Task activation unresolved.")
+                lines.append("  Synthetic model: "+c["model_assumption"])
+                analysis=c["analysis"]
+                if analysis["witnesses"]:
+                    w=analysis["witnesses"][0]
+                    if analysis["kind"]=="projection":
+                        lines.append("  Same baseline, different required outcomes: "+str(w["expected_a"])+" vs "+str(w["expected_b"])+".")
+                        lines.append("  Finite model separating information alternatives: "+json.dumps(analysis["minimum_extensions"],ensure_ascii=False)+". Use equivalent semantics, not literal model fields.")
+                    else:lines.append("  Same state, different model policies: "+w["policy_a"]+" -> "+str(w["expected_a"])+"; "+w["policy_b"]+" -> "+str(w["expected_b"])+". Neither selected.")
+                if c["domain_contracts"]:lines.append("  Resolve associated contracts: "+", ".join(x["capability"] for x in c["domain_contracts"]))
+                lines.append("  Independent acceptance scenario: "+c["acceptance_test"])
+        new_guards={g["id"]:g["question"] for c in ce["cases"] for g in c["open_guards"] if g["basis"]=="MODEL_ASSUMPTION"}
+        if new_guards:
+            lines.append("Additional model assumptions — none established:")
+            for gid,question in sorted(new_guards.items()):lines.append(f"- {gid}: {question}")
+        if ce["omitted_cases"] or ce["contexts_without_model"]:
+            lines.append("Model coverage is incomplete; absence of a contrast is not proof of task or implementation correctness.")
+    design=handoff["counterexample_design_projection"]
+    if design is not None:
+        lines.append("\nSOURCE-ANCHORED DESIGN PROJECTION — host interpretation, not runtime verification")
+        for row in design["rows"]:
+            lines.append(f"- [{row['model']}; {row['status']}] Bound information roles: "+", ".join(row["bound_fields"]))
+            if row["candidate_extensions"]:
+                lines.append("  Potential missing distinction within the declared scope: "+json.dumps(row["candidate_extensions"],ensure_ascii=False))
+            elif row["status"]=="PARTIAL_PROJECTION_UNRESOLVED":
+                lines.append("  Unbound information is unknown; do not infer absence.")
+            elif row["status"]=="BOUND_INFORMATION_SEPARATES_MODEL":
+                lines.append("  Represented information separates this finite model; actual behavior and policy still need verification. Do not duplicate an existing design solely because of the abstract contrast.")
+            if row["open_guards"]:lines.append("  Open assumptions: "+", ".join(g["id"] for g in row["open_guards"]))
+        lines.append(f"Unbound projection cases: {design['counts']['unbound_cases']}; policy cases remain unresolved. No runtime repairs are authorized by this lane.")
     lines.append("SOURCE-QUALIFIED SPECIFICATION COMPLETION")
     for heading,key in (("Draft requirements","draft_requirements"),("Conditional concepts — mock only until resolved","conditional_choices"),("Domain decisions — leave unresolved and gate affected operations","domain_blockers")):
         lines.append("\n"+heading)
@@ -398,13 +479,19 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--brief",type=Path);p.add_argument("--html",type=Path)
     p.add_argument("--scopes",type=Path);p.add_argument("--task-semantics",type=Path,help="Exact-source host task semantic mapping");p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--design-source",type=Path,help="Optional design text to evaluate through exact-span projection mapping")
+    p.add_argument("--design-projection",type=Path,help="Source-bound counterexample design projection mapping")
     a=p.parse_args()
+    if bool(a.design_source)!=bool(a.design_projection):p.error("--design-source and --design-projection require each other")
     inv=None
     if a.html:
         from .html_extractor import extract_html
         inv=extract_html(a.html.read_text(encoding="utf8"))
     plan=complete_specification(a.brief.read_text(encoding="utf8") if a.brief else None,
                                 semantic_scopes=json.loads(a.scopes.read_text()) if a.scopes else None,task_semantic_mapping=json.loads(a.task_semantics.read_text()) if a.task_semantics else None,inventory=inv)
+    if a.design_projection:
+        mapping=json.loads(a.design_projection.read_text(encoding="utf8"))
+        plan=attach_counterexample_design_projection(plan,a.design_source.read_text(encoding="utf8"),mapping,source_kind=mapping.get("source_kind","DESIGN_TEXT"))
     a.out.write_text(json.dumps({"plan":plan,"generation_handoff":generation_handoff(plan),"generation_prompt":build_specification_prompt(plan)},ensure_ascii=False,indent=2),encoding="utf8")
 
 if __name__=="__main__":main()

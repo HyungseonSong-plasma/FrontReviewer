@@ -1,4 +1,17 @@
-# FrontReviewer — Principle & Inference Core v0.35
+# FrontReviewer — Principle & Inference Core v0.36
+
+## v0.36 — Functional Counterexample Discovery
+
+Select scoped finite state models from functional closure obligations.
+Compute independent synthetic outcomes, group worlds by the same baseline
+information and search for minimum-cardinality separating information
+among the modeled candidates. Distinguish new design refinement candidates,
+stress tests for existing requirements and unresolved policy choices.
+Keep upstream guards and domain contracts; never claim an actual defect
+from an abstract contrast. Optional source-bound design projection
+mappings check whether a declared draft's information can separate the
+finite model, without treating a partial mapping as proof of absence.
+See [counterexample discovery](docs-counterexample-discovery.md).
 
 ## v0.35 — Functional Closure Engine
 
