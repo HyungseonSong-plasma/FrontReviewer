@@ -122,7 +122,7 @@ def match_model_markers(declared_models,inventory):
                         "boundary":"Exact authored marker matches only; optional, compound, hidden or unmarked controls may not be linked. No action effect or context identity is established."})
     return results
 
-def review_html(html,*,capture=None,screened=None,rules=RULES,dependency_parser="auto",dependency_focus=(),functional_contracts=(),functional_trials=(),functional_binding_snapshots=(),invariant_semantic_obligations=(),invariant_contracts=(),invariant_trials=()):
+def review_html(html,*,capture=None,screened=None,rules=RULES,dependency_parser="auto",dependency_focus=(),functional_contracts=(),functional_trials=(),functional_binding_snapshots=(),invariant_semantic_obligations=(),invariant_contracts=(),invariant_trials=(),original_brief=None,task_semantic_mapping=None):
     """Source-only by default. Explicitly supplied capture is not authenticated.
 
     A source diagnostic is not proof that a dynamic page has the same defect
@@ -170,7 +170,7 @@ def review_html(html,*,capture=None,screened=None,rules=RULES,dependency_parser=
     from .dependency_discovery import discover_dependencies,build_dependency_graph
     report["dependency_discovery"]=discover_dependencies(html,parser_mode=dependency_parser)
     static_graph=build_dependency_graph(html,report["dependency_discovery"],focus=dependency_focus) if html.strip() else None
-    report["specification_completion"]=complete_specification(inventory=source,functional_report=report["functional_completion"],static_dependency_graph=static_graph)
+    report["specification_completion"]=complete_specification(brief=original_brief,task_semantic_mapping=task_semantic_mapping,inventory=source,functional_report=report["functional_completion"],static_dependency_graph=static_graph)
     report["static_consequence_reasoning"]=report["specification_completion"].get("static_consequence_reasoning")
     report["consequence_reasoning"]=report["specification_completion"]["consequence_reasoning"]
     from .functional_gap_verification import make_verification_plan,verify_functional_gaps
@@ -213,6 +213,8 @@ def main():
     parser.add_argument("--dependency-focus",action="append",default=[])
     parser.add_argument("--functional-evidence",type=Path,help="Bound contracts and raw trial receipts for this exact HTML")
     parser.add_argument("--binding-snapshots",type=Path,help="Source-bound markup snapshots (each with explicit provenance)")
+    parser.add_argument("--brief",type=Path,help="Original user brief; generated HTML is not treated as task intent")
+    parser.add_argument("--task-semantics",type=Path,help="Exact-source host task semantic mapping for the brief")
     parser.add_argument("--invariant-evidence",type=Path,help="Source-anchored semantic obligations, invariant contracts, and raw trial receipts")
     a=parser.parse_args()
     if not a.browser and (a.execute_scripts or a.interactive or a.browser_executable or a.capture_out or a.native_only):parser.error("Browser options require --browser")
@@ -229,7 +231,7 @@ def main():
     elif a.capture:capture=json.loads(a.capture.read_text(encoding="utf8"))
     fe=json.loads(a.functional_evidence.read_text(encoding="utf8")) if a.functional_evidence else {}
     ie=json.loads(a.invariant_evidence.read_text(encoding="utf8")) if a.invariant_evidence else {}
-    report=review_html(html,capture=capture,screened=json.loads(a.screened.read_text(encoding="utf8")) if a.screened else None,dependency_parser=a.dependency_parser,dependency_focus=a.dependency_focus,functional_contracts=fe.get("contracts",[]),functional_trials=fe.get("trials",[]),functional_binding_snapshots=json.loads(a.binding_snapshots.read_text(encoding="utf8")) if a.binding_snapshots else [],invariant_semantic_obligations=ie.get("semantic_obligations",[]),invariant_contracts=ie.get("contracts",[]),invariant_trials=ie.get("trials",[]))
+    report=review_html(html,capture=capture,screened=json.loads(a.screened.read_text(encoding="utf8")) if a.screened else None,dependency_parser=a.dependency_parser,dependency_focus=a.dependency_focus,functional_contracts=fe.get("contracts",[]),functional_trials=fe.get("trials",[]),functional_binding_snapshots=json.loads(a.binding_snapshots.read_text(encoding="utf8")) if a.binding_snapshots else [],invariant_semantic_obligations=ie.get("semantic_obligations",[]),invariant_contracts=ie.get("contracts",[]),invariant_trials=ie.get("trials",[]),original_brief=a.brief.read_text(encoding="utf8") if a.brief else None,task_semantic_mapping=json.loads(a.task_semantics.read_text(encoding="utf8")) if a.task_semantics else None)
     with a.out.open("x",encoding="utf8") as f:json.dump(report,f,ensure_ascii=False,indent=2);f.write("\n")
     print(report["status"],report["summary"]["selected_check_counts"],"coverage:",report["release_gate"])
     # 2 means this audit alone never certifies full product quality.

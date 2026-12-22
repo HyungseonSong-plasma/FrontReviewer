@@ -84,7 +84,7 @@ def _from_inventory(inventory,functional):
         add(f"workflow:{i}:capacity","bounded_resources","DECLARED_WORKFLOW",e)
     return out
 
-def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None,discovery_report=None,consequence_graph=None,static_dependency_graph=None):
+def complete_specification(brief=None,*,semantic_scopes=None,task_semantic_mapping=None,inventory=None,functional_report=None,discovery_report=None,consequence_graph=None,static_dependency_graph=None):
     """Produce a scoped, source-qualified plan. Never fill domain values by guess.
 
     A bare goal uses limited local hints, or the host can supply exact-span
@@ -92,12 +92,25 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
     User requirements are preserved verbatim and are not rewritten by defaults.
     """
     if brief is None and inventory is None:raise ValueError("Need a brief or HTML inventory")
-    if brief is not None:make_specification_task(brief)
+    task_semantics=None
+    if brief is not None:
+        make_specification_task(brief)
+        from .task_semantics import extract_task_semantics
+        task_semantics=extract_task_semantics(brief,mapping=task_semantic_mapping)
+    elif task_semantic_mapping is not None:
+        raise ValueError("Task semantic mapping requires its original brief")
     if semantic_scopes is not None:
         if brief is None or not isinstance(semantic_scopes,list) or len(semantic_scopes)>40:raise ValueError("Invalid semantic scopes")
         scopes=[_brief_scope(brief,s) for s in semantic_scopes]
         if len({s["id"] for s in scopes})!=len(scopes):raise ValueError("Duplicate semantic scope")
-    else:scopes=_discover(brief or "")
+    else:
+        scopes=_discover(brief or "")
+        if task_semantics:
+            prohibitions=[f["span"] for f in task_semantics["frames"] if f["polarity"]=="PROHIBITED"]
+            # A lexical match inside a directly prohibited task is not a
+            # positive archetype. Preserve the negative frame in its lane.
+            scopes=[s for s in scopes if not any(a["start"]<=s["evidence"]["start"] and
+                    s["evidence"]["end"]<=a["end"] for a in prohibitions)]
     if inventory is not None:
         if functional_report is None:
             from .functional_completion import infer_functional_gaps
@@ -150,6 +163,16 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
                     "For unresolved domain dependencies, continue independent UI work; gate the affected consequential operation and request only its missing authoritative contract.",
                     "A standard baseline applies to its actual scope. Reference practices are adjustable and platform examples are not universal requirements.",
                     "Semantic interpretations, source applicability and actual implementation need validation; no accessibility conformance claim."]}
+    if task_semantics is not None:
+        body["task_semantics"]=task_semantics
+        # The old unknown_goal field still concerns the legacy archetype
+        # catalog, not the presence or absence of structural task meaning.
+        body["business_goal_status"]=task_semantics["status"]
+        if unknown_goal and task_semantics["status"]=="STRUCTURED_HYPOTHESES":
+            for q in body["research_queue"]:
+                if q["capability"]=="task_archetype":
+                    q["question"]="Task frames are available but no catalog archetype is established. Use the frames; resolve only ambiguity or missing relevant domain context."
+                    q["status"]="TASK_FRAMES_AVAILABLE"
     plan={**body,"plan_sha256":_digest(body)}
     if discovery_report is not None:
         from .standard_discovery import attach_discovery
@@ -157,8 +180,6 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
     from .consequence_reasoning import graph_from_inventory,graph_from_specification,analyze_consequences
     if consequence_graph is None:
         consequence_graph=graph_from_inventory(inventory,functional_report) if inventory is not None else graph_from_specification(plan)
-        if not consequence_graph["nodes"] and brief:
-            consequence_graph=graph_from_specification(plan)
     else:
         # Explicit host mappings remain source-bound. Use an exact brief or
         # the original HTML source hash, never an unrelated graph.
@@ -168,6 +189,15 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
     report=analyze_consequences(consequence_graph)
     plan.pop("plan_sha256")
     plan["consequence_reasoning"]=report
+    if inventory is not None and brief is not None:
+        # Keep design hypotheses tied to the original brief separate from
+        # HTML-source obligations consumed by the runtime verification plan.
+        brief_plan={k:v for k,v in plan.items() if k not in ("plan_sha256","consequence_reasoning")}
+        brief_plan["scopes"]=[s for s in plan["scopes"] if s["basis"] in ("LEXICAL_HYPOTHESIS","INTERPRETED_BRIEF","WEB_ENGINE_SCOPE")]
+        brief_ids={s["id"] for s in brief_plan["scopes"]}
+        brief_plan["decisions"]=[d for d in plan["decisions"] if d["scope"] in brief_ids]
+        brief_plan["plan_sha256"]=_digest(brief_plan)
+        plan["brief_consequence_reasoning"]=analyze_consequences(graph_from_specification(brief_plan))
     if static_dependency_graph is not None:
         if inventory is None or static_dependency_graph.get("source_sha256")!=inventory.get("source_sha256") or static_dependency_graph.get("source_kind")!="STATIC_DEPENDENCY_HYPOTHESIS":
             raise ValueError("Static dependency graph requires matching HTML inventory")
@@ -218,18 +248,25 @@ def generation_handoff(plan):
     if not isinstance(plan,dict) or plan.get("schema")!=SCHEMA or plan.get("plan_sha256")!=_digest({k:v for k,v in plan.items() if k!="plan_sha256"}):
         raise ValueError("Invalid or changed specification plan")
     from .functional_invariant_engine import invariant_templates_from_consequences
+    task_semantics=plan.get("task_semantics")
+    if task_semantics is not None:
+        from .task_semantics import check_task_semantics
+        check_task_semantics(plan["brief"],task_semantics)
     templates=[]
     for k in ("consequence_reasoning","static_consequence_reasoning"):
         if plan.get(k):templates.extend(invariant_templates_from_consequences(plan[k]))
+    if plan.get("brief_consequence_reasoning"):
+        templates.extend({**t,"source_lane":"ORIGINAL_BRIEF"} for t in invariant_templates_from_consequences(plan["brief_consequence_reasoning"]))
     verification=plan.get("functional_gap_verification",{})
     verified={(r["lane"],r["target"],r["capability"]) for r in verification.get("requirements",[]) if r["status"] in ("VERIFIED_TESTED_SCENARIOS","NOT_APPLICABLE_TO_MOCK")}
     def unresolved(lane,source):
         return [r for r in plan.get(source,{}).get("requirements",[]) if (lane,r["target"],r["capability"]) not in verified]
     return {"original_brief":plan["brief"],"instructions":plan["policy"],
+            "task_semantics":task_semantics,"business_goal_status":plan.get("business_goal_status","NO_ORIGINAL_BRIEF"),
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
-            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":unresolved("declared","consequence_reasoning"),"static_dependency_requirements":unresolved("static","static_consequence_reasoning"),"functional_gap_repairs":verification.get("repair_candidates",[]),"functional_verification_counts":verification.get("requirement_counts",{}),"automatic_functional_binding":plan.get("automatic_functional_binding",{}),"functional_invariant_templates":templates,"functional_invariants":plan.get("functional_invariants",{}),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
+            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":unresolved("declared","consequence_reasoning"),"static_dependency_requirements":unresolved("static","static_consequence_reasoning"),"brief_consequence_requirements":plan.get("brief_consequence_reasoning",{}).get("requirements",[]),"functional_gap_repairs":verification.get("repair_candidates",[]),"functional_verification_counts":verification.get("requirement_counts",{}),"automatic_functional_binding":plan.get("automatic_functional_binding",{}),"functional_invariant_templates":templates,"functional_invariants":plan.get("functional_invariants",{}),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
 
 def build_specification_prompt(plan,*,include_brief=True):
     """Standalone generation input with source-qualified draft and blocker lanes."""
@@ -237,6 +274,20 @@ def build_specification_prompt(plan,*,include_brief=True):
     lines=["Preserve the original brief verbatim. Use the following scoped design completion only where applicable.",
            "Do not turn domain blockers or platform examples into verified product facts.",""]
     if include_brief:lines.extend(["ORIGINAL BRIEF:",plan["brief"] or "(Existing HTML context)",""])
+    task=handoff["task_semantics"]
+    if task is not None:
+        lines.append("SOURCE-ANCHORED TASK FRAMES — hypotheses, not new feature requirements")
+        for f in task["frames"]:
+            operands="; ".join(k+"="+v["quote"] for k,v in f["roles"].items())
+            lines.append(f"- [{f['scope']}/{f['id']}; {f['polarity']}; {f['modality']}] {f['operator']}: {operands}")
+            if f["missing_roles"]:lines.append("  Unknown roles: "+", ".join(f["missing_roles"]))
+            unresolved_refs=[r for r,status in f["reference_status"].items() if status=="REFERENCE_UNRESOLVED"]
+            if unresolved_refs:lines.append("  Unresolved references (do not auto-join): "+", ".join(unresolved_refs))
+            if f["facets"]:lines.append("  Structural facets: "+", ".join(x["facet"] for x in f["facets"]))
+        for link in task["links"]:
+            lines.append(f"- Explicit relation: {link['source']} → {link['target']} ({link['kind']}; {link['status']})")
+        lines.append("Do not merge independent scopes, treat conditional frames as unconditional, or implement prohibitions. Do not invent unspecified domain policy. Unparsed units are not irrelevant: inspect original brief.")
+        lines.append(f"Task coverage: {task['counts']['parsed_units']} units with frames, {task['counts']['unparsed_units']} unparsed, {task['omitted_units']} omitted by budget; not full semantic coverage.")
     lines.append("SOURCE-QUALIFIED SPECIFICATION COMPLETION")
     for heading,key in (("Draft requirements","draft_requirements"),("Conditional concepts — mock only until resolved","conditional_choices"),("Domain decisions — leave unresolved and gate affected operations","domain_blockers")):
         lines.append("\n"+heading)
@@ -255,6 +306,11 @@ def build_specification_prompt(plan,*,include_brief=True):
             if r["declared_policy"]:lines.append("  Existing declaration: verify before adding a duplicate.")
             lines.append("  Verify: "+r["acceptance_test"])
         lines.append("Do not consider downstream operations verified, and do not invent backend contracts. Preserve independent/draft state.")
+    if handoff["brief_consequence_requirements"]:
+        lines.append("\nORIGINAL BRIEF DESIGN HYPOTHESES — separate from HTML verification")
+        for r in handoff["brief_consequence_requirements"]:
+            lines.append(f"- [{r['owner']}; {r['status']}] {r['proposal']}")
+            for condition in r["conditional_dependencies"]:lines.append("  Scope condition: "+condition)
     if handoff["static_dependency_requirements"]:
         lines.append("\nSTATIC DEPENDENCY HYPOTHESES — assess existing implementation; not confirmed missing features")
         for r in handoff["static_dependency_requirements"]:
@@ -282,7 +338,10 @@ def build_specification_prompt(plan,*,include_brief=True):
         lines.append("\nOBSERVED INVARIANT VIOLATIONS — scoped repairs")
         for r in handoff["functional_invariants"]["repair_candidates"]:
             lines.append(f"- [{r['owner']}] {r['statement']} Failed: "+", ".join(r["failed_checks"]))
-    if plan["unknown_goal"]:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
+    if plan["unknown_goal"]:
+        if task and task["status"]=="STRUCTURED_HYPOTHESES":
+            lines.append("\nNo legacy task archetype is established. Use the source-anchored task frames without inventing additional domain functionality.")
+        else:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
     lines.extend(["","Verification: "+plan["release_gate"]]+plan["policy"])
     prompt="\n".join(lines)+"\n"
     return {"prompt":prompt,"prompt_sha256":sha256(prompt.encode()).hexdigest(),"specification_sha256":plan["plan_sha256"]}
@@ -290,14 +349,14 @@ def build_specification_prompt(plan,*,include_brief=True):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--brief",type=Path);p.add_argument("--html",type=Path)
-    p.add_argument("--scopes",type=Path);p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--scopes",type=Path);p.add_argument("--task-semantics",type=Path,help="Exact-source host task semantic mapping");p.add_argument("--out",type=Path,required=True)
     a=p.parse_args()
     inv=None
     if a.html:
         from .html_extractor import extract_html
         inv=extract_html(a.html.read_text(encoding="utf8"))
     plan=complete_specification(a.brief.read_text(encoding="utf8") if a.brief else None,
-                                semantic_scopes=json.loads(a.scopes.read_text()) if a.scopes else None,inventory=inv)
+                                semantic_scopes=json.loads(a.scopes.read_text()) if a.scopes else None,task_semantic_mapping=json.loads(a.task_semantics.read_text()) if a.task_semantics else None,inventory=inv)
     a.out.write_text(json.dumps({"plan":plan,"generation_handoff":generation_handoff(plan),"generation_prompt":build_specification_prompt(plan)},ensure_ascii=False,indent=2),encoding="utf8")
 
 if __name__=="__main__":main()

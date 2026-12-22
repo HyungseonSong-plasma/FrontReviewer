@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.33
+# FrontReviewer — Principle & Inference Core v0.34
+
+## v0.34 — Task semantic structure
+
+Extract source-anchored, domain-neutral task frames before generation:
+operators, participant roles, quantification, explicit conditional links,
+scope, prohibition and uncertainty. A bounded bilingual compositional grammar
+supports simple clauses; exact-span host interpretation handles unsupported
+language. Principia derives structural facets rather than inventing feature
+requirements. Preserve unparsed units and unresolved references. Keep
+original-brief design hypotheses separate from HTML verification obligations.
+See [task semantics](docs-task-semantics.md).
 
 ## v0.33 — Functional Invariant Engine
 

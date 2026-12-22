@@ -1,7 +1,7 @@
 """Principle-driven interface inference, independent of UI framework and product."""
 from .core import derive, synthesize, verify, load_model, ModelError
 
-__version__ = "0.33.0"
+__version__ = "0.34.0"
 __all__ = ["derive", "synthesize", "verify", "load_model", "ModelError"]
 from .reasoning import infer, audit, Rule, compose_rules
 __all__ += ["infer", "audit", "Rule", "compose_rules"]
@@ -21,3 +21,6 @@ __all__ += ["review_packet", "propose_review_principle", "preview_review_princip
 
 from .html_extractor import extract_html
 __all__ += ["extract_html"]
+
+from .task_semantics import make_task_semantic_task, extract_task_semantics
+__all__ += ["make_task_semantic_task", "extract_task_semantics"]
