@@ -69,7 +69,8 @@ def screen_reports(collection, mappings, *, rules=RULES):
         relevant = {v for s, p, v in requirements if s == "reported_surface" and p == "requires:" + expected[0]}
         entry = {"source_id": ident, "source_url": receipt["url"], "content_sha256": receipt["content_sha256"],
                  "evidence_level": "REPORTED_NOT_REPRODUCED", "observed": observed, "expected": expected,
-                 "summary": mapping["summary"], "existing_requirements": sorted(relevant)}
+                 "summary": mapping["summary"], "existing_requirements": sorted(relevant),
+                 "interpretation_mode": mapping.get("interpretation_mode", "EXPLICIT_AUTHORED")}
         if receipt.get("status") != "REPORTED_NOT_REPRODUCED" or receipt.get("screening_flags") or receipt.get("duplicate_of"):
             entry["status"] = "EXCLUDED_FROM_CANDIDATE_GENERATION"
         elif relevant == {expected[1]}:

@@ -32,3 +32,34 @@ counterexamples and scoped admission remain separate responsibilities.
 
 Only engine code is committed; private user fixtures and pilot collections are
 kept outside the repository.
+
+## 0.19: interpretation, interaction and transition plans
+
+- `report_interpretation.interpret_report(item, receipt)`: deterministic,
+  conservative role parser and contrast grammar. Emits provisional mappings
+  or explicit abstention; the grammar is not a language model and is not
+  expected to cover arbitrary UI feedback.
+- `semantic_feedback.make_task(item, receipt)` +
+  `semantic_feedback.validate_response(task, response)`: general-purpose LLM
+  or human interpretation contract. Source bytes and URL are bound, and every
+  context condition plus actual and expected must have exact source anchors.
+  Raw quotes are discarded from the receipt in favor of offsets and hashes.
+  A verified anchor does not prove entailment, correctness, or independence.
+  `interpret_batch(tasks, adapter)` accepts an injected callable, with bounded
+  work and explicit rejection/abstention; it does not embed or call a model.
+- `interaction_review.generate_joint_checks(candidates)`: reuse Principia's
+  bounded exact composition of active principles. Find requirements with
+  shared concrete context, test exact entailment, flag same-property
+  conflicts. Do not merge incompatible same-state conditions; separate
+  operation events may yield prospective transition plans when an explicit
+  shared draft/save/focus state exists. These are authored/hypothetical test
+  plans, not independently established requirements. No candidate is activated.
+- `audit_joint_check(check, facts, observations)`: checks supplied context and
+  observations; missing observation is unknown, not a defect. It does not
+  measure the browser or certify live UI behavior.
+
+The semantic adapter is designed to be called by GPT or another interpreter,
+not to learn from a dataset. Exact source anchors protect provenance, not
+semantic validity. A separate verified evidence/admission workflow remains
+necessary before any new principle can enter the active roster. The active
+roster is unchanged in 0.19.
