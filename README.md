@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.27
+# FrontReviewer — Principle & Inference Core v0.28
+
+## v0.28 — Standard discovery
+
+Generate public-topic research requests from sparse, source-anchored
+task hypotheses. With a host-provided search/open adapter, ingest
+short evidence receipts, distinguish recognized authority classes from
+unqualified sources, screen candidate design obligations through Principia,
+and overlay only provisional scoped requirements and domain blockers on
+the pre-generation specification. Hold snippets, unknown authorities,
+conflicts and existing capability collisions; no persistent rule
+activation. See [standard discovery](docs-standard-discovery.md).
 
 ## v0.27 — Source-qualified specification completion
 

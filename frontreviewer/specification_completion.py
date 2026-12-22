@@ -84,7 +84,7 @@ def _from_inventory(inventory,functional):
         add(f"workflow:{i}:capacity","bounded_resources","DECLARED_WORKFLOW",e)
     return out
 
-def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None):
+def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,functional_report=None,discovery_report=None):
     """Produce a scoped, source-qualified plan. Never fill domain values by guess.
 
     A bare goal uses limited local hints, or the host can supply exact-span
@@ -150,7 +150,11 @@ def complete_specification(brief=None,*,semantic_scopes=None,inventory=None,func
                     "For unresolved domain dependencies, continue independent UI work; gate the affected consequential operation and request only its missing authoritative contract.",
                     "A standard baseline applies to its actual scope. Reference practices are adjustable and platform examples are not universal requirements.",
                     "Semantic interpretations, source applicability and actual implementation need validation; no accessibility conformance claim."]}
-    return {**body,"plan_sha256":_digest(body)}
+    plan={**body,"plan_sha256":_digest(body)}
+    if discovery_report is not None:
+        from .standard_discovery import attach_discovery
+        plan=attach_discovery(plan,discovery_report)
+    return plan
 
 def generation_handoff(plan):
     """Typed plan for the generation host; preserve the original brief."""

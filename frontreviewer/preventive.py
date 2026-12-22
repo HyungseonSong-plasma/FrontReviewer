@@ -245,7 +245,7 @@ def build_generation_prompt(task,response,plan=None):
     prompt="\n".join(lines)+"\n"
     return {"prompt":prompt,"prompt_sha256":_hash(prompt),"plan_sha256":plan["plan_sha256"],"brief_sha256":plan["brief_sha256"]}
 
-def prepare_generation(brief, semantic_adapter, source_id="brief"):
+def prepare_generation(brief, semantic_adapter, source_id="brief", *, discovery_report=None):
     """One-call host integration. The caller supplies a human/LLM adapter.
 
     The adapter receives a bounded source task and returns MAP_SCHEMA. No
@@ -258,7 +258,7 @@ def prepare_generation(brief, semantic_adapter, source_id="brief"):
     response=semantic_adapter(json.loads(json.dumps(task,ensure_ascii=False)))
     plan=compile_plan(task,response)
     from .specification_completion import complete_specification,generation_handoff,build_specification_prompt
-    specification=complete_specification(brief)
+    specification=complete_specification(brief,discovery_report=discovery_report)
     generation=build_generation_prompt(task,response,plan)
     spec_prompt=build_specification_prompt(specification,include_brief=False)
     generation["prompt"]+="\n"+spec_prompt["prompt"]
