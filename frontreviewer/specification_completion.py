@@ -201,10 +201,26 @@ def attach_automatic_binding(plan,verification_plan,binding_report):
                                                                  "same_surface_pairs":x["same_surface_pairs"]} for x in binding_report["cases"] if x["status"]!="AUTO_BOUND"]}
     return {**body,"plan_sha256":_digest(body)}
 
+def attach_invariant_report(plan,invariant_plan,report):
+    generation_handoff(plan)
+    from .functional_gap_verification import _check
+    _check(invariant_plan,"invariant_plan_sha256");_check(report,"invariant_report_sha256")
+    fp=plan.get("functional_gap_verification",{})
+    if invariant_plan["verification_plan_sha256"]!=fp.get("plan_sha256") or report["verification_plan_sha256"]!=fp.get("plan_sha256") or report["invariant_plan_sha256"]!=invariant_plan["invariant_plan_sha256"] or report["source_sha256"]!=invariant_plan["source_sha256"] or report["source_sha256"]!=fp.get("source_sha256"):
+        raise ValueError("Invariant report does not match specification")
+    body={k:v for k,v in plan.items() if k!="plan_sha256"}
+    body["functional_invariants"]={"counts":report["counts"],"repair_candidates":report["repair_candidates"],"release_gate":report["release_gate"],
+                                    "invariant_plan_sha256":report["invariant_plan_sha256"]}
+    return {**body,"plan_sha256":_digest(body)}
+
 def generation_handoff(plan):
     """Typed plan for the generation host; preserve the original brief."""
     if not isinstance(plan,dict) or plan.get("schema")!=SCHEMA or plan.get("plan_sha256")!=_digest({k:v for k,v in plan.items() if k!="plan_sha256"}):
         raise ValueError("Invalid or changed specification plan")
+    from .functional_invariant_engine import invariant_templates_from_consequences
+    templates=[]
+    for k in ("consequence_reasoning","static_consequence_reasoning"):
+        if plan.get(k):templates.extend(invariant_templates_from_consequences(plan[k]))
     verification=plan.get("functional_gap_verification",{})
     verified={(r["lane"],r["target"],r["capability"]) for r in verification.get("requirements",[]) if r["status"] in ("VERIFIED_TESTED_SCENARIOS","NOT_APPLICABLE_TO_MOCK")}
     def unresolved(lane,source):
@@ -213,7 +229,7 @@ def generation_handoff(plan):
             "draft_requirements":[d for d in plan["decisions"] if d["disposition"] in ("STANDARD_BASELINE","PRACTICE_DEFAULT")],
             "conditional_choices":[d for d in plan["decisions"] if d["disposition"]=="CONDITIONAL_OPTION"],
             "domain_blockers":[d for d in plan["decisions"] if d["disposition"]=="DOMAIN_UNDETERMINED"],
-            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":unresolved("declared","consequence_reasoning"),"static_dependency_requirements":unresolved("static","static_consequence_reasoning"),"functional_gap_repairs":verification.get("repair_candidates",[]),"functional_verification_counts":verification.get("requirement_counts",{}),"automatic_functional_binding":plan.get("automatic_functional_binding",{}),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
+            "unknown_goal":plan["unknown_goal"],"research_queue":plan["research_queue"],"consequence_requirements":unresolved("declared","consequence_reasoning"),"static_dependency_requirements":unresolved("static","static_consequence_reasoning"),"functional_gap_repairs":verification.get("repair_candidates",[]),"functional_verification_counts":verification.get("requirement_counts",{}),"automatic_functional_binding":plan.get("automatic_functional_binding",{}),"functional_invariant_templates":templates,"functional_invariants":plan.get("functional_invariants",{}),"source_registry":plan["sources"],"specification_sha256":plan["plan_sha256"]}
 
 def build_specification_prompt(plan,*,include_brief=True):
     """Standalone generation input with source-qualified draft and blocker lanes."""
@@ -256,6 +272,16 @@ def build_specification_prompt(plan,*,include_brief=True):
         lines.append("Functional verification: preserve verified paths; do not repair unobserved, simulation-only or domain-undetermined paths as confirmed defects.")
     if handoff["automatic_functional_binding"]:
         lines.append("Automatic binding: execute only source-bound, explicitly applicable mock contracts using trusted local probes. Resolve candidate pairs and unknown expected outcomes independently; do not repair an unexecuted binding.")
+    if handoff["functional_invariant_templates"]:
+        lines.append("\nFUNCTIONAL INVARIANTS — conditional design obligations")
+        for r in handoff["functional_invariant_templates"]:
+            lines.append(f"- [{r['owner']}; {r['kind']}] {r['statement']}")
+            if r["domain_contract_required"]:lines.append("  Actual domain policy required; do not invent it.")
+            if r["conditional_dependencies"]:lines.append("  Scope conditions: "+"; ".join(r["conditional_dependencies"]))
+    if handoff["functional_invariants"].get("repair_candidates"):
+        lines.append("\nOBSERVED INVARIANT VIOLATIONS — scoped repairs")
+        for r in handoff["functional_invariants"]["repair_candidates"]:
+            lines.append(f"- [{r['owner']}] {r['statement']} Failed: "+", ".join(r["failed_checks"]))
     if plan["unknown_goal"]:lines.append("\nNo application task archetype is established. Continue only with generic web requirements; request the goal or use available project context.")
     lines.extend(["","Verification: "+plan["release_gate"]]+plan["policy"])
     prompt="\n".join(lines)+"\n"

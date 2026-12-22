@@ -1,4 +1,14 @@
-# FrontReviewer — Principle & Inference Core v0.32
+# FrontReviewer — Principle & Inference Core v0.33
+
+## v0.33 — Functional Invariant Engine
+
+Derive reusable relational obligations from consequence capabilities and
+source-anchored semantic intents. Verify observed behavior against an
+independent, bounded oracle: identity and revision isolation, immutable
+history, prerequisite handling, projection consistency, complete scoped
+collections and the first qualifying event within an explicit observation
+window. Unknown domain policies abstain; simulated counterexamples never
+become confirmed browser repair findings. See [functional invariants](docs-functional-invariants.md).
 
 ## v0.32 — Automatic functional probe binding
 
