@@ -1,4 +1,13 @@
-# FrontReviewer — Principle & Inference Core v0.21
+# FrontReviewer — Principle & Inference Core v0.22
+
+## v0.22 — Automatic probe generation and execution
+
+HTML review reports now include generated scenario steps and prerequisites.
+The shared record-editor workflow executor derives isolated mutation trials
+from explicit product intent and measured initial state, then applies
+Principia requirements to independent snapshots. Missing bindings or failed
+prerequisites abstain. See [workflow scenarios](docs-workflow-scenarios.md)
+for the driver protocol, CLI and evidence boundaries.
 
 ## v0.21 — Direct HTML context and observation extraction
 

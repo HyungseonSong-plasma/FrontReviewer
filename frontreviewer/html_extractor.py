@@ -10,6 +10,7 @@ from html.parser import HTMLParser
 import hashlib,json,re
 from principia import rule
 from .core import validate_model,derive,ModelError
+from .value_validation import field_schema
 
 SCHEMA="frontreviewer.html-extract/0.1"
 MAX_BYTES=8*1024*1024
@@ -22,7 +23,7 @@ CONTROL_ROLES={"button","link","checkbox","radio","switch","combobox","textbox",
 LABELABLE={"button","input","select","textarea","meter","output","progress"}
 CONTROL_TAGS={"button","input","select","textarea"}
 SCRIPT_HINT=re.compile(r"<(button|input|select|textarea|form|table|tr|dialog)\b",re.I)
-ACTION_LEXICAL=re.compile(r"\b(save|apply|create|submit|update|new|add|delete|remove|discard|cancel|search|refresh|close|open)\b",re.I)
+ACTION_LEXICAL=re.compile(r"\b(save|apply|create|submit|update|reserve|new|add|delete|remove|discard|cancel|reset|search|refresh|close|open)\b",re.I)
 
 HTML_RULES=(
  rule("HTML.R.id_integrity",[("markup","declared_id")],("requires:id_integrity","unique_in_document"),"Document identifiers used as references require unambiguous identity."),
@@ -200,7 +201,7 @@ def extract_html(html,*,source_kind="SOURCE_HTML",measurements=None,max_nodes=MA
         role=_role(n)
         native=n.tag in CONTROL_TAGS or (n.tag=="a" and "href" in a)
         ctl={"subject":subject(n),"selector":n.path,"tag":n.tag,"role":role or None,"name_candidate":name,"name_origin":origin,
-             "hidden_by_markup":hidden,"disabled_declared":disabled,"native_control":native,"required_declared":"required" in a or a.get("aria-required")=="true",
+             "hidden_by_markup":hidden,"disabled_declared":disabled,"native_control":native,"native_required_declared":"required" in a,"required_declared":"required" in a or a.get("aria-required")=="true",
              "action_hints":sorted(set(m.lower() for m in ACTION_LEXICAL.findall(name))),
              "declared_markers":{k:a[k] for k in ("data-action","data-field","data-effect","data-context","data-review-target") if k in a},
              "declared_state":{k:a[k] for k in ("aria-selected","aria-checked","aria-pressed","aria-expanded","aria-current","aria-invalid","tabindex","checked","readonly") if k in a},
@@ -273,7 +274,9 @@ def extract_html(html,*,source_kind="SOURCE_HTML",measurements=None,max_nodes=MA
                         obligations=derive(model)
                         contracts.append({"source":_ev(n,h,source_kind,script_sha256=sha(body)),"status":"DECLARED_MODEL_NOT_RENDERED",
                                           "operation_ids":list(model["operations"]),"field_ids":list(model["fields"]),
-                                          "contexts":[{"id":k,"goal":v["goal"],"required_actions":v.get("actions",[]),"required_fields":v.get("fields",[])} for k,v in model["contexts"].items()],
+                                          "operation_specs":{k:{"effect":v.get("effect"),"availability":v.get("availability")} for k,v in model["operations"].items()},
+                                          "field_schemas":{k:field_schema(v) for k,v in model["fields"].items()},
+                                          "contexts":[{"id":k,"goal":v["goal"],"required_actions":v.get("actions",[]),"required_fields":v.get("fields",[]),"field_conditions":v.get("field_conditions",{}),"sweep_fields":v.get("sweep_fields",[]),"validate_values":v.get("validate_values",False)} for k,v in model["contexts"].items()],
                                           "obligations":[{"id":o.id,"principle":o.principle,"context":o.context,"subject":o.subject,"predicate":o.predicate,"expected":o.expected} for o in obligations]})
                 except (ValueError,TypeError,KeyError,ModelError,RecursionError,AttributeError,OverflowError) as exc:
                     diagnostics.append({"kind":"embedded_json_or_contract_unrecognized","severity":"review","evidence":_ev(n,h,source_kind,error_type=type(exc).__name__)})

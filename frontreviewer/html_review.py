@@ -138,6 +138,8 @@ def review_html(html,*,capture=None,screened=None,rules=RULES):
     if screened is not None:
         preview=_audit(selected,preview_roster(screened,rules=rules),extra_facts,extra_probes)
         report["inactive_preview"]={"audit":preview,"probe_plan":_plan(selected,preview),"activation":"NOT_EXECUTED"}
+    from .scenario_planner import generate_html_plan
+    report["scenario_plan"]=generate_html_plan(report)
     return report
 
 def main():
