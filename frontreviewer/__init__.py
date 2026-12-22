@@ -1,7 +1,7 @@
 """Principle-driven interface inference, independent of UI framework and product."""
 from .core import derive, synthesize, verify, load_model, ModelError
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 __all__ = ["derive", "synthesize", "verify", "load_model", "ModelError"]
 from .reasoning import infer, audit, Rule, compose_rules
 __all__ += ["infer", "audit", "Rule", "compose_rules"]
@@ -16,3 +16,5 @@ __all__ += ["validate_context_values", "collection_sum"]
 
 from .reference import compare_action_affordances
 __all__ += ["compare_action_affordances"]
+from .principia_adapter import review_packet, propose_review_principle, preview_review_principle
+__all__ += ["review_packet", "propose_review_principle", "preview_review_principle"]

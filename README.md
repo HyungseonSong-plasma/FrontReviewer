@@ -1,5 +1,28 @@
 # FrontReviewer — Principle & Inference Core v0.11
 
+## v0.12 — Principia integration
+
+Install the independent shared runtime before importing FrontReviewer:
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+The existing domain rules and public reasoning API remain in FrontReviewer;
+`infer`, `audit` and `compose_rules` now call Principia with declared rule
+priority. The verified packet adapter exposes `review_packet`,
+`propose_review_principle` and `preview_review_principle`. Candidate preview
+rechecks pinned target observations and never activates the rule or changes a
+mock-up. No natural-language extractor is embedded. Requirements are pinned
+to a specific public Principia commit; there is no vendored copy.
+
+Compatibility gate: 85 baseline Python tests; 89 after the four adapter tests.
+175 rule-derived input rosters and all 98 original composition candidates
+were compared with the prior engine, retaining exact audit/proof results on
+these fixtures. This is not a universal equivalence or user-review-free claim.
+
+
 FrontReviewer derives **semantic interface obligations** from explicitly modeled
 user goals, system capabilities, data and context. It is not a trained reviewer,
 a product-specific checklist, or an image generator.
