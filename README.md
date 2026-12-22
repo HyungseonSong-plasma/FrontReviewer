@@ -1,4 +1,23 @@
-# FrontReviewer — Principle & Inference Core v0.11
+# FrontReviewer — Principle & Inference Core v0.13
+
+## v0.13 — Principia release-candidate pin and observation gate
+
+The dependency is pinned to Principia 1.0.0rc1 (reviewed Git commit `97c0d7618b109eef711faf2f7cce4ef4a3c94783`), not an unverified package-index name. No private UI assets are included. The observation gate consumes explicitly mapped executable probe evidence and separates mismatch, pass, and unobserved. It is not an autonomous natural-language or visual reviewer.
+
+Run against a packet with explicit domain facts and independently measured
+semantic probe observations:
+
+```sh
+python -m frontreviewer.observation_gate probe_packet.json --out review.json
+```
+
+Probe records require a unique id, subject, property, status (`observed` or
+`unobserved`), a non-empty evidence object and an actual semantic value only
+when observed. The gate derives expectations from rules, not probe results.
+Conflicts and mismatches block; missing execution is conditional. It reports
+unmapped observations and links matched probe identifiers to proof traces.
+The caller is responsible for measurement and semantic mapping; a gate pass
+does not guarantee visual usability or cross-browser behavior.
 
 ## v0.12 — Principia integration
 
