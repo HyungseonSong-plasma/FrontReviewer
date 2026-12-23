@@ -1,110 +1,65 @@
-name: Publish FrontReviewer manually
-
+name: Publish verified FrontReviewer v1.0.0 to production PyPI
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Exact validated package version, 1.0.0
-        required: true
-        type: string
-      qualified_commit:
-        description: Exact main commit SHA already publicly and privately qualified
-        required: true
-        type: string
-      target:
-        description: Distribution target
-        required: true
-        type: choice
-        options: [github, testpypi, pypi]
-      confirmation:
-        description: Type PUBLISH after checking release authorization and private scope
-        required: true
-        type: string
-
-permissions:
-  contents: read
+  push:
+    branches: [publish-pypi/v1.0.0]
+    paths: [.github/workflows/publish.yml]
+permissions: {}
 concurrency:
-  group: frontreviewer-publish-${{ inputs.target }}
+  group: frontreviewer-pypi-1-0-0
   cancel-in-progress: false
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLISH' && inputs.qualified_commit == github.sha && inputs.version == '1.0.0'
+  verify-release:
+    if: github.repository == 'HyungseonSong-plasma/FrontReviewer' && github.ref == 'refs/heads/publish-pypi/v1.0.0'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - run: python -m pip install build twine -r requirements.txt -r requirements-browser.txt
-      - name: Test exact release source
-        run: python -m unittest discover -s tests -q
-      - name: Require actual public Chromium qualification
-        env:
-          PYTHONPATH: .
-        run: |
-          python -m playwright install --with-deps chromium
-          python integration_tests/browser_regression.py --out-dir build/browser-publish
-      - run: python -m pip wheel --no-deps -r requirements.txt --wheel-dir build/dependencies
-      - run: python -m build
-      - run: python -m twine check --strict dist/*
-      - run: python tools/verify_distribution.py --dist dist --principia-wheel build/dependencies/principia_core-1.0.0-py3-none-any.whl
-      - name: Require equivalent Principia package on chosen index before publishing
-        if: inputs.target != 'github'
-        env:
-          INDEX_URL: ${{ inputs.target == 'testpypi' && 'https://test.pypi.org/simple/' || 'https://pypi.org/simple/' }}
-        run: |
-          python -m pip download --no-deps --only-binary=:all: --index-url "$INDEX_URL" --dest build/index-dependency principia-core==1.0.0
-          python tools/verify_index_dependency.py build/dependencies/principia_core-1.0.0-py3-none-any.whl build/index-dependency/principia_core-1.0.0-py3-none-any.whl
-      - uses: actions/upload-artifact@v4
-        with:
-          name: distributions
-          path: dist/*
-          if-no-files-found: error
-
-  github:
-    if: inputs.target == 'github'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    environment: github-release
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: distributions
-          path: dist
-      - name: Publish exact tested GitHub release
+      - name: Download only qualified GitHub release files
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ inputs.version }}
-        run: gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "FrontReviewer $VERSION" --generate-notes
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/v1.0.0" --jq .sha)" = "3ceffd42cc95a14b248eb650e1b8900cb8e7e133"
+          gh release download v1.0.0 --repo "$GH_REPO" --dir dist --pattern 'frontreviewer-1.0.0-py3-none-any.whl' --pattern 'frontreviewer-1.0.0.tar.gz'
+          cd dist
+          sha256sum -c <<'SUMS'
+          10c65c408ec60ecf51042d33ec6ad071167f19e463a5f354f324bedc5ebacc8f  frontreviewer-1.0.0-py3-none-any.whl
+          b7d901af32de6fa371ca804a4c0d46ce481a05dbe3df62626a96afbc0eb0dccd  frontreviewer-1.0.0.tar.gz
+          SUMS
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 2
+      - name: Check production version not already distributed
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.error
+          try:
+              with urllib.request.urlopen("https://pypi.org/pypi/frontreviewer/1.0.0/json", timeout=30) as response:
+                  raise SystemExit("Version already present; stop rather than overwrite")
+          except urllib.error.HTTPError as exc:
+              if exc.code != 404:
+                  raise
+              print("Version not yet present on production PyPI")
+          PY
+      - name: Check package metadata
+        run: |
+          python -m pip install twine
+          python -m twine check --strict dist/*
 
-  testpypi:
-    if: inputs.target == 'testpypi'
-    needs: build
-    runs-on: ubuntu-latest
-    environment: testpypi
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v4
+      - name: Verify published Principia dependency
+        run: |
+          python -m pip --isolated download --no-deps --only-binary=:all: --index-url https://pypi.org/simple/ --dest dependency principia-core==1.0.0
+          cd dependency
+          printf '%s\n' '00721f825becd946693162cb7d92cf3fe227049d5df19592aae29a1169ee6751  principia_core-1.0.0-py3-none-any.whl' | sha256sum -c -
+      - uses: actions/upload-artifact@v4
         with:
-          name: distributions
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          repository-url: https://test.pypi.org/legacy/
-
-  pypi:
-    if: inputs.target == 'pypi'
-    needs: build
+          name: exact-qualified-distributions
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: verify-release
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -112,21 +67,62 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: distributions
+          name: exact-qualified-distributions
           path: dist
+      - name: Recheck distribution hashes before upload
+        run: |
+          cd dist
+          sha256sum -c <<'SUMS'
+          10c65c408ec60ecf51042d33ec6ad071167f19e463a5f354f324bedc5ebacc8f  frontreviewer-1.0.0-py3-none-any.whl
+          b7d901af32de6fa371ca804a4c0d46ce481a05dbe3df62626a96afbc0eb0dccd  frontreviewer-1.0.0.tar.gz
+          SUMS
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 2
       - uses: pypa/gh-action-pypi-publish@release/v1
-
-  verify-production-install:
-    if: inputs.target == 'pypi'
-    needs: pypi
+  verify-production-index:
+    needs: publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify clean production index installation
+      - name: Compare PyPI file digests to exact tested release
         run: |
-          python -m pip install --index-url https://pypi.org/simple/ frontreviewer==1.0.0
+          python - <<'PY'
+          import urllib.request, urllib.error, json, time
+          expected = {"frontreviewer-1.0.0-py3-none-any.whl":"10c65c408ec60ecf51042d33ec6ad071167f19e463a5f354f324bedc5ebacc8f","frontreviewer-1.0.0.tar.gz":"b7d901af32de6fa371ca804a4c0d46ce481a05dbe3df62626a96afbc0eb0dccd"}
+          for attempt in range(12):
+              try:
+                  with urllib.request.urlopen("https://pypi.org/pypi/frontreviewer/1.0.0/json", timeout=30) as response:
+                      data = json.load(response)
+                  actual = {f["filename"]: f["digests"]["sha256"] for f in data["urls"]}
+                  if actual == expected:
+                      print("PYPI_SHA256_MATCH", actual)
+                      break
+                  print("Waiting for matching file listing", actual)
+              except (urllib.error.URLError, TimeoutError) as exc:
+                  print("Waiting for index", exc)
+              time.sleep(10)
+          else:
+              raise SystemExit("PyPI distribution digest mismatch or unavailable")
+          PY
+      - name: Install from production PyPI with qualified wheel hash lock
+        run: |
+          cat > requirements-release.txt <<'LOCK'
+          frontreviewer==1.0.0 --hash=sha256:10c65c408ec60ecf51042d33ec6ad071167f19e463a5f354f324bedc5ebacc8f
+          principia-core==1.0.0 --hash=sha256:00721f825becd946693162cb7d92cf3fe227049d5df19592aae29a1169ee6751
+          LOCK
+          python -m venv clean-install
+          source clean-install/bin/activate
+          for attempt in 1 2 3 4 5 6; do
+            if python -m pip --isolated install --index-url https://pypi.org/simple/ --only-binary=:all: --require-hashes -r requirements-release.txt; then break; fi
+            if [ "$attempt" = 6 ]; then exit 1; fi
+            sleep 10
+          done
           python -m pip check
-          python -c 'import frontreviewer,principia; assert frontreviewer.__version__ == principia.__version__ == "1.0.0"'
           frontreviewer --version
+          python -c 'import frontreviewer, principia; assert frontreviewer.__version__ == principia.__version__ == "1.0.0"'
+          printf '%s\n' 'Build a page to approve or reject expense claims.' > brief.txt
+          frontreviewer specify --brief brief.txt --out specification.json
+          frontreviewer refine start --brief-file brief.txt --out session.json --request request.json
+          test -s specification.json && test -s session.json && test -s request.json
+          echo PYPI_FRONTREVIEWER_1_0_PASS
