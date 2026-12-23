@@ -1,0 +1,53 @@
+name: Publish exact validated FrontReviewer v1.0.0 GitHub assets
+on:
+  push:
+    branches: [release/v1.0.0]
+    paths: ['.github/workflows/github-release-1-0.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: github-release-1-0
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: github-release
+    timeout-minutes: 5
+    steps:
+      - name: Verify completed public CI runs and absence of existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: 3ceffd42cc95a14b248eb650e1b8900cb8e7e133
+        run: |
+          set -euo pipefail
+          for run in 51255503511 51255503462; do
+            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg sha "$RELEASE_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          gh api "repos/$GH_REPO/git/matching-refs/tags/v1.0.0" | jq -e 'map(select(.ref == "refs/tags/v1.0.0")) | length == 0' >/dev/null
+      - name: Download and validate the exact tested distribution bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p download release-assets
+          gh run download 51255503511 --name "frontreviewer-stable-packages-ubuntu-latest-3.10" --dir download
+          for file in frontreviewer-1.0.0-py3-none-any.whl frontreviewer-1.0.0.tar.gz; do
+            mapfile -t matches < <(find download -type f -name "$file")
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "release-assets/$file"
+          done
+          cd release-assets
+          printf '%s  %s\n%s  %s\n' '10c65c408ec60ecf51042d33ec6ad071167f19e463a5f354f324bedc5ebacc8f' 'frontreviewer-1.0.0-py3-none-any.whl' 'b7d901af32de6fa371ca804a4c0d46ce481a05dbe3df62626a96afbc0eb0dccd' 'frontreviewer-1.0.0.tar.gz' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Create stable GitHub release for exact qualified main source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: 3ceffd42cc95a14b248eb650e1b8900cb8e7e133
+        run: |
+          set -euo pipefail
+          gh release create v1.0.0 release-assets/frontreviewer-1.0.0-py3-none-any.whl release-assets/frontreviewer-1.0.0.tar.gz release-assets/SHA256SUMS.txt --target "$RELEASE_SHA" --title "FrontReviewer 1.0.0" --notes "Stable MIT-licensed API release. Python 3.10+ and principia-core==1.0.0. Exact CI wheel/source distribution, Windows/Linux installation and real Chromium regression validated. Declared independent pilot scope qualified separately; no private source or evidence is distributed. PyPI publication is separately owner-controlled."
+          gh api "repos/$GH_REPO/git/ref/tags/v1.0.0" | jq -e --arg sha "$RELEASE_SHA" '.object.type == "commit" and .object.sha == $sha' >/dev/null
