@@ -18,11 +18,11 @@ def require(x, message):
     if not x:
         raise RuntimeError(message)
 
-version = "1.0.0rc1"
+version = "1.0.0"
 pkg = Path(frontreviewer.__file__).resolve().parent
 require(pkg.is_relative_to(Path(sys.prefix).resolve()), "not imported from installed environment")
 require(frontreviewer.__version__ == md.version("frontreviewer") == version, "version drift")
-require(md.version("principia-core") == "1.0.0rc1", "inference dependency version")
+require(md.version("principia-core") == "1.0.0", "inference dependency version")
 for asset in ("contract_probe.js","state_adapter_runner.js","value_validation.js"):
     require(web_asset(asset).parent == pkg / "web", "unbundled or wrong web asset")
 require((pkg/"js"/"parse_static.cjs").is_file(), "missing static parser")

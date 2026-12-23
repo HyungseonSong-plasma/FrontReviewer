@@ -42,11 +42,11 @@ jobs:
       - name: Check distribution metadata
         run: python -m twine check --strict dist/*
       - name: Install and test wheel and rebuilt source distribution independently
-        run: python tools/verify_distribution.py --dist dist --principia-wheel build/dependencies/principia_core-1.0.0rc1-py3-none-any.whl
-      - name: Retain validated public candidate packages
+        run: python tools/verify_distribution.py --dist dist --principia-wheel build/dependencies/principia_core-1.0.0-py3-none-any.whl
+      - name: Retain validated public packages
         uses: actions/upload-artifact@v4
         with:
-          name: frontreviewer-rc-packages-${{ matrix.os }}-${{ matrix.python }}
+          name: frontreviewer-stable-packages-${{ matrix.os }}-${{ matrix.python }}
           path: |
             dist/*.whl
             dist/*.tar.gz

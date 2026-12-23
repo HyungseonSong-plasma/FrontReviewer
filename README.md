@@ -1,4 +1,12 @@
-# FrontReviewer — Principle & Inference Core 1.0.0rc1
+# FrontReviewer — Principle & Inference Core 1.0.0
+
+## 1.0.0 — Stable API release
+
+MIT-licensed, installable FrontReviewer with the exact stable dependency
+`principia-core==1.0.0`. Preserve the qualified release candidate's bounded
+reasoning and browser behavior. The stable version is not a guarantee of
+complete UI or backend behavior for arbitrary applications. Public release
+workflows are owner-controlled; see [publication instructions](docs-release.md).
 
 ## 1.0.0rc1 — Installable release candidate
 
@@ -6,8 +14,7 @@ Install from the pinned Principia and FrontReviewer Git source, or from
 validated CI wheel and source distributions. See [installation and release
 qualification](docs-installation.md). The `frontreviewer` command exposes
 specify, review, refine, browser, contract, dependencies and parity workflows.
-The release candidate preserves v0.41's fail-closed browser scope: private
-pilot qualification is still pending unless replayed in a real local browser.
+The release candidate preserved v0.41's fail-closed browser scope. Independent fictional pilot workflows were subsequently replayed in actual Chromium; proof remains private.
 This is not an automatically published PyPI release.
 
 ## v0.41 — Browser execution qualification
@@ -282,7 +289,7 @@ rendering/keyboard behavior is inferred solely from markup.
 
 ## v0.13 — Principia release-candidate pin and observation gate
 
-The dependency is pinned to Principia 1.0.0rc1 (reviewed Git commit `97c0d7618b109eef711faf2f7cce4ef4a3c94783`), not an unverified package-index name. No private UI assets are included. The observation gate consumes explicitly mapped executable probe evidence and separates mismatch, pass, and unobserved. It is not an autonomous natural-language or visual reviewer.
+The v0.13 architecture established a reviewed Git dependency pin rather than relying on an unverified package-index name. Current installations use Principia 1.0.0 (see installation documentation). No private UI assets are included. The observation gate consumes explicitly mapped executable probe evidence and separates mismatch, pass, and unobserved. It is not an autonomous natural-language or visual reviewer.
 
 Run against a packet with explicit domain facts and independently measured
 semantic probe observations:

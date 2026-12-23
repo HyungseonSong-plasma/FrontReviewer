@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 import zipfile
 
-VERSION="1.0.0rc1"
+VERSION="1.0.0"
 ROOT=Path(__file__).resolve().parents[1]
 REQUIRED={"frontreviewer/cli.py","frontreviewer/assets.py","frontreviewer/js/parse_static.cjs",
           "frontreviewer/js/package.json","frontreviewer/web/contract_probe.js",

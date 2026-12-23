@@ -13,7 +13,7 @@ class ObservationGateTests(unittest.TestCase):
     def run_gate(self, probes, facts=FACTS):
         return evaluate_observations(facts, probes, rules=RULES)
     def test_release_candidate_pin(self):
-        self.assertEqual(principia.__version__, "1.0.0rc1")
+        self.assertEqual(principia.__version__, "1.0.0")
     def test_pass_and_mapping(self):
         r=self.run_gate([probe()])
         self.assertEqual(r["gate"],"semantic_pass")

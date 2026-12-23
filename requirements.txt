@@ -1,1 +1,1 @@
-principia-core @ git+https://github.com/HyungseonSong-plasma/Principia.git@97c0d7618b109eef711faf2f7cce4ef4a3c94783
+principia-core @ git+https://github.com/HyungseonSong-plasma/Principia.git@1965838574c30f5c4198bbaa2382a94eb0cae7c8

@@ -4,16 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "frontreviewer"
-version = "1.0.0rc1"
+version = "1.0.0"
 description = "Principle-driven functional design, review and browser qualification of front-end interfaces"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["principia-core==1.0.0rc1"]
+dependencies = ["principia-core==1.0.0"]
 keywords = ["frontend", "ui", "functional-invariants", "review", "browser-testing"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
