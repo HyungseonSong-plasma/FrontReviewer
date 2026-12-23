@@ -1,4 +1,14 @@
-# FrontReviewer — Principle & Inference Core v0.37
+# FrontReviewer — Principle & Inference Core v0.38
+
+## v0.38 — Evidence Resolution Engine
+
+Read bounded authorized project documents and code, retrieve exact-source
+passages for active applicability questions, statically extract scoped boolean
+and policy declarations, and optionally use a host interpreter for prose.
+Re-evaluate v0.37 until new evidence/questions stop or budgets are reached.
+Generic public-reference provider queries never expose private brief/source
+text or authorize product policies. Unresolved questions and corpus limits
+remain visible. See [evidence resolution](docs-evidence-resolution.md).
 
 ## v0.37 — Applicability & Decision Engine
 

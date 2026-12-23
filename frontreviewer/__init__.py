@@ -1,7 +1,7 @@
 """Principle-driven interface inference, independent of UI framework and product."""
 from .core import derive, synthesize, verify, load_model, ModelError
 
-__version__ = "0.37.0"
+__version__ = "0.38.0"
 __all__ = ["derive", "synthesize", "verify", "load_model", "ModelError"]
 from .reasoning import infer, audit, Rule, compose_rules
 __all__ += ["infer", "audit", "Rule", "compose_rules"]
@@ -34,3 +34,6 @@ __all__ += ["discover_counterexamples", "make_design_projection_task", "review_d
 
 from .applicability import make_applicability_task, decide_applicability
 __all__ += ["make_applicability_task", "decide_applicability"]
+
+from .evidence_resolution import read_project_corpus, resolve_evidence
+__all__ += ["read_project_corpus", "resolve_evidence"]
