@@ -254,6 +254,7 @@ def _review(session,html,*,execution_authorizer=None,executable_path=None,observ
     return _seal({"schema":SCHEMA+".review","source_sha256":h,"checks":rows,"surfaces":surfaces,
                   "counts":dict(Counter(r["status"] for r in rows)),"pending":pending,
                   "capture_status":capture["status"] if capture else "NOT_REQUESTED",
+                  **({"capture_evidence":{k:capture[k] for k in ("input_sha256","dom_sha256","browser_version","capture_origin","viewport","execute_scripts","interactive","reason") if k in capture}} if capture else {}),
                   "scripts_present":bool(base["source_inventory"]["scripts"]),"script_execution_authorized":authorized,
                   "suite":suite,**({"role_suite":role_report} if role_report is not None else {}),"projection":projection,"observation_evidence":evidence,
                   "boundary":"MARKUP is a source diagnostic; DESIGN_PROJECTION a declared finite model contrast; fixed and observed runtime cases cover only exact tested local paths. Missing evidence is unknown."},"review_sha256")

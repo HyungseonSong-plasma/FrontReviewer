@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.40
+# FrontReviewer — Principle & Inference Core v0.41
+
+## v0.41 — Browser execution qualification
+
+Use a fail-closed, exact-source browser scope gate and portable local
+requalification CLI. Re-run existing accepted mocks against frozen
+independent workflow suites without rewriting their original sessions.
+The public Chromium CI fixture must observe a functional defect, reject
+a regression, accept a validated repair, and recheck it using real local
+browser receipts. Missing browser or workflow evidence is never a pass.
+Private sources and result packets stay local. See
+[browser execution qualification](docs-browser-qualification.md).
 
 ## v0.40 — Sparse-brief qualification
 

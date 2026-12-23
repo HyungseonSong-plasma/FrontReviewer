@@ -1,0 +1,2 @@
+# Optional real Chromium execution dependency; install matching browser separately.
+playwright==1.62.0

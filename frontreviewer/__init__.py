@@ -1,7 +1,7 @@
 """Principle-driven interface inference, independent of UI framework and product."""
 from .core import derive, synthesize, verify, load_model, ModelError
 
-__version__ = "0.40.0"
+__version__ = "0.41.0"
 __all__ = ["derive", "synthesize", "verify", "load_model", "ModelError"]
 from .reasoning import infer, audit, Rule, compose_rules
 __all__ += ["infer", "audit", "Rule", "compose_rules"]
@@ -46,3 +46,6 @@ from .sparse_goal import make_sparse_goal_task, resolve_sparse_goals
 from .role_acceptance import make_role_suite, make_role_binding_task, evaluate_role_suite
 from .qualification import qualification_report
 __all__ += ["make_sparse_goal_task", "resolve_sparse_goals", "make_role_suite", "make_role_binding_task", "evaluate_role_suite", "qualification_report"]
+
+from .browser_qualification import browser_doctor, browser_scope_report, recheck_browser
+__all__ += ["browser_doctor", "browser_scope_report", "recheck_browser"]
