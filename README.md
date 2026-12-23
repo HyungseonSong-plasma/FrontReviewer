@@ -1,4 +1,15 @@
-# FrontReviewer — Principle & Inference Core v0.38
+# FrontReviewer — Principle & Inference Core v0.39
+
+## v0.39 — Autonomous Refinement Engine
+
+Freeze original intent, applicability evidence and independent acceptance
+cases before generation. A host generator returns HTML; the built-in review
+loop evaluates exact source, optional offline browser workflows and
+independent semantic evidence, retaining the last accepted revision.
+Repairs must resolve an evidenced issue without regression, loss of
+observations or protected controls. Distinguish unknown evidence from
+verified observations, bound retries and expose a JSON handoff/CLI.
+See [autonomous refinement](docs-autonomous-refinement.md).
 
 ## v0.38 — Evidence Resolution Engine
 
