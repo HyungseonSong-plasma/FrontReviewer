@@ -1,4 +1,17 @@
-# FrontReviewer — Principle & Inference Core v0.39
+# FrontReviewer — Principle & Inference Core v0.40
+
+## v0.40 — Sparse-brief qualification
+
+Treat unresolved noun-phrase goals as source-anchored, explicitly provisional
+host task interpretations. Derive conditional capability obligations and
+contract questions without rewriting confirmed original intent. Freeze
+independent semantic-role oracles before generation; bind the generated
+source after creation without requiring predefined control identifiers.
+Check scoped runtime relations, restoration, isolation and bounded numeric
+arithmetic separately from source design diagnostics. Reject rebindings that
+silently change previously observed identities. Report initial/final
+qualification, unknown evidence and product release gates separately.
+See [sparse qualification](docs-sparse-qualification.md).
 
 ## v0.39 — Autonomous Refinement Engine
 

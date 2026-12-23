@@ -17,6 +17,8 @@ from .browser_capture import capture_html
 from .specification_completion import generation_handoff,build_specification_prompt,complete_specification
 from .refinement_suite import make_refinement_suite,check_suite,evaluate_suite
 from .counterexample_design_projection import review_design_projection
+from .sparse_goal import check_sparse_goals,sparse_goal_guidance
+from .role_acceptance import make_role_suite,check_role_suite,make_role_binding_task,evaluate_role_suite
 
 SCHEMA="frontreviewer.autonomous-refinement/0.1"
 MAX_ROUNDS=8
@@ -44,7 +46,7 @@ def _html(html):
         raise ValueError("Nonempty bounded standalone HTML required")
     return html
 
-def prepare_refinement(brief=None,*,plan=None,cases=(),suite=None,policy=None):
+def prepare_refinement(brief=None,*,plan=None,cases=(),suite=None,policy=None,role_cases=(),goal_resolution=None):
     """Freeze original task and independent expectations before generation."""
     if plan is None:plan=complete_specification(brief)
     elif brief is not None and brief!=plan.get("brief"):raise ValueError("Original brief mismatch")
@@ -53,7 +55,11 @@ def prepare_refinement(brief=None,*,plan=None,cases=(),suite=None,policy=None):
     if suite is not None and cases:raise ValueError("Supply cases or fixed suite")
     if suite is None:suite=make_refinement_suite(plan,list(cases))
     else:check_suite(plan,suite)
-    return _seal({"schema":SCHEMA,"plan":deepcopy(plan),"suite":deepcopy(suite),"policy":_policy(policy),
+    extension={}
+    if role_cases:extension["role_suite"]=make_role_suite(plan,list(role_cases))
+    if goal_resolution is not None:
+        check_sparse_goals(plan,goal_resolution);extension["goal_resolution"]=deepcopy(goal_resolution)
+    return _seal({"schema":SCHEMA,"plan":deepcopy(plan),"suite":deepcopy(suite),"policy":_policy(policy),**extension,
                   "attempts":[],"accepted_index":None,"stop_reason":None,"consecutive_rejections":0,
                   "release_gate":"INCOMPLETE_PRODUCT_VERIFICATION","boundary":"Host generates HTML; this orchestrator accepts only evidenced progress under a fixed local suite and preserved coverage. It never claims production completeness."},"session_sha256")
 
@@ -62,6 +68,8 @@ def _validate(session):
     if session.get("schema")!=SCHEMA or session["policy"]!=_policy(session["policy"]) or len(session["attempts"])>MAX_ROUNDS+1:
         raise ValueError("Invalid refinement session")
     check_suite(session["plan"],session["suite"])
+    if "role_suite" in session:check_role_suite(session["plan"],session["role_suite"])
+    if "goal_resolution" in session:check_sparse_goals(session["plan"],session["goal_resolution"])
     accepted=None
     for i,a in enumerate(session["attempts"]):
         if a["number"]!=i or _sha(a["html"])!=a["source_sha256"]:
@@ -70,6 +78,12 @@ def _validate(session):
         _check(a["review"]["suite"],"suite_report_sha256")
         if a["review"]["source_sha256"]!=a["source_sha256"] or a["review"]["suite"]["source_sha256"]!=a["source_sha256"] or a["review"]["suite"]["suite_sha256"]!=session["suite"]["suite_sha256"]:
             raise ValueError("Candidate review belongs to another source or suite")
+        if "role_suite" in session:
+            r=a["review"].get("role_suite")
+            _check(r,"role_report_sha256");_check(r["binding"],"role_binding_sha256")
+            if (r["source_sha256"]!=a["source_sha256"] or r["binding"]["source_sha256"]!=a["source_sha256"] or
+                r["role_suite_sha256"]!=session["role_suite"]["role_suite_sha256"] or r["binding"]["role_suite_sha256"]!=r["role_suite_sha256"]):
+                raise ValueError("Role report belongs to another source or suite")
         if a["parent_sha256"]!=(session["attempts"][accepted]["source_sha256"] if accepted is not None else None):
             raise ValueError("Candidate parent did not match accepted source")
         expected=None if accepted is None else _compare(session["attempts"][accepted]["review"],a["review"])
@@ -137,7 +151,7 @@ def _verified_rows(report,evidence):
                  "observations":c.get("observations",c.get("trials",[]))},fingerprint=fp))
     return rows
 
-def _review(session,html,*,execution_authorizer=None,executable_path=None,observation_provider=None,design_provider=None):
+def _review(session,html,*,execution_authorizer=None,executable_path=None,observation_provider=None,design_provider=None,role_binding_provider=None):
     plan=session["plan"];p=session["policy"];viewport=tuple(p["viewport"]);h=_sha(html)
     authorized=execution_authorizer is not None and execution_authorizer(h,html) is True
     capture=None
@@ -195,6 +209,14 @@ def _review(session,html,*,execution_authorizer=None,executable_path=None,observ
     suite=evaluate_suite(html,session["suite"],authorized=authorized,executable_path=executable_path,viewport=viewport)
     for c in suite["cases"]:
         rows.append(_row(c["id"],"FIXED_SUITE",c["status"],c,fingerprint=_digest([session["suite"]["suite_sha256"],c["id"]])))
+    role_report=None
+    if "role_suite" in session:
+        semantic_suite=session["role_suite"]
+        task=make_role_binding_task(html,semantic_suite)
+        mapping=role_binding_provider(deepcopy(task)) if role_binding_provider is not None else None
+        role_report=evaluate_role_suite(html,semantic_suite,mapping,authorized=authorized,executable_path=executable_path,viewport=viewport)
+        for c in role_report["cases"]:
+            rows.append(_row(c["id"],"ROLE_ACCEPTANCE",c["status"],c,fingerprint=_digest([semantic_suite["role_suite_sha256"],c["id"]])))
     projection=None
     if design_provider is not None and plan.get("counterexample_discovery"):
         from .counterexample_design_projection import make_design_projection_task
@@ -212,6 +234,7 @@ def _review(session,html,*,execution_authorizer=None,executable_path=None,observ
     by={r["id"]:r for r in rows}
     if len(by)!=len(rows):raise ValueError("Duplicate refinement evaluation identity")
     covered_targets={t for c in session["suite"]["cases"] for t in c["target_ids"]}
+    if "role_suite" in session:covered_targets.update(t for c in session["role_suite"]["cases"] for t in c["target_ids"])
     required={r["id"] for r in plan.get("applicability",{}).get("decisions",[]) if r["decision"]=="REQUIRED_DISTINCTION"}
     coverage=plan.get("functional_closure",{}).get("task_coverage",{})
     pending={"browser_requested_unavailable":int(p["capture_browser"] and (capture is None or capture["status"]!="CAPTURED")),
@@ -224,13 +247,15 @@ def _review(session,html,*,execution_authorizer=None,executable_path=None,observ
              "functional_unverified_cases":sum(c["status"] not in ("VERIFIED_SCENARIO","OBSERVED_FUNCTIONAL_GAP","NOT_APPLICABLE_TO_MOCK") for c in base["functional_gap_verification"]["cases"]),
              "invariant_unverified_cases":sum(c["status"] not in ("VERIFIED_INVARIANT_SCENARIO","OBSERVED_INVARIANT_VIOLATION","NOT_APPLICABLE_TO_MOCK") for c in base["functional_invariants"]["cases"]),
              "omitted_verification_cases":base["functional_gap_verification"]["omitted_cases"]+base["functional_invariants"]["omitted_cases"]}
+    if "goal_resolution" in session:
+        pending["provisional_goal_interpretations"]=len(session["goal_resolution"]["hypotheses"])
     # Preserve meaningful provenance compactly; full source-specific raw trials
     # remain in independent adapter packets and fixed suite receipts.
     return _seal({"schema":SCHEMA+".review","source_sha256":h,"checks":rows,"surfaces":surfaces,
                   "counts":dict(Counter(r["status"] for r in rows)),"pending":pending,
                   "capture_status":capture["status"] if capture else "NOT_REQUESTED",
                   "scripts_present":bool(base["source_inventory"]["scripts"]),"script_execution_authorized":authorized,
-                  "suite":suite,"projection":projection,"observation_evidence":evidence,
+                  "suite":suite,**({"role_suite":role_report} if role_report is not None else {}),"projection":projection,"observation_evidence":evidence,
                   "boundary":"MARKUP is a source diagnostic; DESIGN_PROJECTION a declared finite model contrast; fixed and observed runtime cases cover only exact tested local paths. Missing evidence is unknown."},"review_sha256")
 
 def _compare(previous,current):
@@ -246,6 +271,17 @@ def _compare(previous,current):
     for key,r in new.items():
         if r["status"]=="FAIL" and (key not in old or old[key]["status"]!="FAIL"):
             new_failures.append(key)
+    # A previously observed semantic role cannot silently rebind to a
+    # different existing surface to make the same relational test pass.
+    prior_role_rows=(previous.get("role_suite") or {}).get("binding",{}).get("rows",{})
+    next_role_rows=(current.get("role_suite") or {}).get("binding",{}).get("rows",{})
+    for case_id,roles in prior_role_rows.items():
+        if old.get("ROLE_ACCEPTANCE:"+case_id,{}).get("status") not in ("PASS","FAIL"):continue
+        for role,binding in roles.items():
+            if binding["status"]!="BOUND":continue
+            new_binding=next_role_rows.get(case_id,{}).get(role,{})
+            if new_binding.get("status")!="BOUND" or new_binding.get("selector")!=binding["selector"]:
+                changed.append("ROLE_ACCEPTANCE:"+case_id+":"+role)
     surface_losses=[]
     if previous["capture_status"]=="CAPTURED" and current["capture_status"]!="CAPTURED":
         lost.append("BROWSER_CAPTURE_SCOPE")
@@ -287,6 +323,8 @@ def next_refinement_request(session):
           "instructions":["Return standalone HTML only. Use inline local assets and mock data; never invoke a real backend or send private data to external services.",
                           "Use the frozen original brief and applicability decisions. Do not implement refuted derivations, invent domain policy, alter test definitions, or claim verified product operation.",
                           "Repair only evidenced gaps or declared design contrasts; preserve previously passing behavior, existing control identities and independent state." ]}
+    if "goal_resolution" in session:
+        body["generation_prompt"]+="\n"+sparse_goal_guidance(session["plan"],session["goal_resolution"])
     if accepted is not None:
         prev=session["attempts"][accepted];rows=prev["review"]["checks"]
         body.update(parent_sha256=prev["source_sha256"],html=prev["html"])
@@ -303,6 +341,14 @@ def next_refinement_request(session):
                     else:
                         detail["selector"]=case["selector"]
                         detail["observed_count"]=r["detail"]["observed"]["count"]
+                elif r["lane"]=="ROLE_ACCEPTANCE":
+                    case=next(c for c in session["role_suite"]["cases"] if c["id"]==detail["id"])
+                    detail={k:detail[k] for k in ("intent","kind","reason","level") if k in detail}
+                    if case["kind"]=="SOURCE_ROLE":
+                        detail["missing_role_intent"]=next(iter(case["surfaces"].values()))["intent"]
+                    else:
+                        detail["failed_measurements"]=[x["measurement"] for x in case["effects"]
+                            if x["id"] in r["detail"].get("failed_relations",[])]
                 body["findings"].append({"id":r["id"],"lane":r["lane"],"detail":detail})
             elif r["status"]=="PASS":body["preserve"].append({"id":r["id"],"lane":r["lane"]})
         if session["attempts"] and not session["attempts"][-1]["accepted"]:
@@ -310,7 +356,7 @@ def next_refinement_request(session):
         body["protected_controls"]=deepcopy(prev["review"]["surfaces"])
     return _seal(body,"request_sha256")
 
-def submit_refinement(session,html,*,request_sha256,execution_authorizer=None,executable_path=None,observation_provider=None,design_provider=None):
+def submit_refinement(session,html,*,request_sha256,execution_authorizer=None,executable_path=None,observation_provider=None,design_provider=None,role_binding_provider=None):
     """Review exact candidate; atomically retain last accepted source on refusal."""
     request=next_refinement_request(session)
     if request is None or request["request_sha256"]!=request_sha256:raise ValueError("Stale, foreign or stopped refinement request")
@@ -320,7 +366,7 @@ def submit_refinement(session,html,*,request_sha256,execution_authorizer=None,ex
         body["stop_reason"]="REPEATED_CANDIDATE"
         return _seal(body,"session_sha256")
     result=_review(session,html,execution_authorizer=execution_authorizer,executable_path=executable_path,
-                   observation_provider=observation_provider,design_provider=design_provider)
+                   observation_provider=observation_provider,design_provider=design_provider,role_binding_provider=role_binding_provider)
     prior=session["accepted_index"]
     comparison=None if prior is None else _compare(session["attempts"][prior]["review"],result)
     accepted=prior is None or comparison["accept"]
@@ -330,7 +376,7 @@ def submit_refinement(session,html,*,request_sha256,execution_authorizer=None,ex
         body["accepted_index"]=index;body["consecutive_rejections"]=0
         fail=result["counts"].get("FAIL",0)
         if not fail:
-            unresolved=any(result["pending"].values()) or not session["suite"]["cases"] or (result["scripts_present"] and not result["script_execution_authorized"])
+            unresolved=any(result["pending"].values()) or not (session["suite"]["cases"] or session.get("role_suite",{}).get("cases")) or (result["scripts_present"] and not result["script_execution_authorized"])
             body["stop_reason"]="AWAITING_EVIDENCE" if unresolved else "NO_ACTIONABLE_GAPS_IN_TESTED_SCOPE"
     else:
         body["consecutive_rejections"]+=1
@@ -338,7 +384,7 @@ def submit_refinement(session,html,*,request_sha256,execution_authorizer=None,ex
     if body["stop_reason"] is None and index>=session["policy"]["max_repairs"]:body["stop_reason"]="REPAIR_BUDGET"
     return _seal(body,"session_sha256")
 
-def run_refinement(session,*,generator,refiner=None,execution_authorizer=None,executable_path=None,observation_provider=None,design_provider=None):
+def run_refinement(session,*,generator,refiner=None,execution_authorizer=None,executable_path=None,observation_provider=None,design_provider=None,role_binding_provider=None):
     """Bounded callback orchestration; the independent reviewer is built-in.
 
     Callback failures return the last accepted session (no assertion of
@@ -353,7 +399,7 @@ def run_refinement(session,*,generator,refiner=None,execution_authorizer=None,ex
             return _seal(body,"session_sha256")
         try:
             session=submit_refinement(session,html,request_sha256=request["request_sha256"],execution_authorizer=execution_authorizer,
-                                      executable_path=executable_path,observation_provider=observation_provider,design_provider=design_provider)
+                                      executable_path=executable_path,observation_provider=observation_provider,design_provider=design_provider,role_binding_provider=role_binding_provider)
         except Exception as exc:
             # A malformed candidate or unavailable verifier cannot overwrite
             # the last accepted revision. Explicit step API still raises.
