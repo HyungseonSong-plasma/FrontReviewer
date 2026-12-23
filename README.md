@@ -1,4 +1,14 @@
-# FrontReviewer — Principle & Inference Core v0.41
+# FrontReviewer — Principle & Inference Core 1.0.0rc1
+
+## 1.0.0rc1 — Installable release candidate
+
+Install from the pinned Principia and FrontReviewer Git source, or from
+validated CI wheel and source distributions. See [installation and release
+qualification](docs-installation.md). The `frontreviewer` command exposes
+specify, review, refine, browser, contract, dependencies and parity workflows.
+The release candidate preserves v0.41's fail-closed browser scope: private
+pilot qualification is still pending unless replayed in a real local browser.
+This is not an automatically published PyPI release.
 
 ## v0.41 — Browser execution qualification
 

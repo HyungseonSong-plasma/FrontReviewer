@@ -482,13 +482,13 @@ def build_dependency_graph(html,report,*,focus=(),max_edges=MAX_GRAPH_EDGES):
     return graph_from_static_mapping(html,{"nodes":list(nodes.values()),"edges":edges,"scenarios":list(scenarios.values())},
                 incomplete=bool(report["coverage"]["partial"] or omitted or filtered or focus),omitted_scopes=omitted+filtered)
 
-def main():
+def main(argv=None):
     import argparse
     from .consequence_reasoning import analyze_consequences
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("html",type=Path);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--parser-mode",choices=("auto","node_internal","off"),default="auto");p.add_argument("--focus",action="append",default=[])
-    args=p.parse_args();html=args.html.read_text(encoding="utf8")
+    args=p.parse_args(argv);html=args.html.read_text(encoding="utf8")
     report=discover_dependencies(html,parser_mode=args.parser_mode);graph=build_dependency_graph(html,report,focus=args.focus)
     args.out.write_text(json.dumps({"dependency_discovery":report,"static_consequence_reasoning":analyze_consequences(graph)},ensure_ascii=False,indent=2),encoding="utf8")
     print(report["parser_status"],report["coverage"]["statuses"],len(graph["edges"]),"conditional graph edges")

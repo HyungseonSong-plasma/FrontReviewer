@@ -553,7 +553,7 @@ def build_specification_prompt(plan,*,include_brief=True):
     prompt="\n".join(lines)+"\n"
     return {"prompt":prompt,"prompt_sha256":sha256(prompt.encode()).hexdigest(),"specification_sha256":plan["plan_sha256"]}
 
-def main():
+def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--brief",type=Path);p.add_argument("--html",type=Path)
     p.add_argument("--scopes",type=Path);p.add_argument("--task-semantics",type=Path,help="Exact-source host task semantic mapping");p.add_argument("--out",type=Path,required=True)
@@ -564,7 +564,7 @@ def main():
     p.add_argument("--evidence-explicit-only",action="store_true",help="Read only manifest files")
     p.add_argument("--design-source",type=Path,help="Optional design text to evaluate through exact-span projection mapping")
     p.add_argument("--design-projection",type=Path,help="Source-bound counterexample design projection mapping")
-    a=p.parse_args()
+    a=p.parse_args(argv)
     if bool(a.design_source)!=bool(a.design_projection):p.error("--design-source and --design-projection require each other")
     inv=None
     if a.html:

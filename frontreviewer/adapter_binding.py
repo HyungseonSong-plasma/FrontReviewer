@@ -6,6 +6,7 @@ hash is not authentication. Execution is opt-in, trusted, local test code.
 from __future__ import annotations
 import json,re,subprocess
 from pathlib import Path
+from .assets import web_asset
 from .html_extractor import Document,sha
 from .workflow_scenarios import execute_scenarios,_validate_declaration
 
@@ -130,7 +131,7 @@ def state_driver(html,compiled,*,trusted=False,node="node"):
     doc=Document(html)
     bodies={n.attrs.get("id"):doc.raw_text(n) for n in doc.nodes if n.tag=="script" and not doc.in_inert(n) and n.attrs.get("id") in compiled["request"]["script_ids"]}
     packet={"request":compiled["request"],"scripts":[bodies[x["id"]] for x in compiled["script_bindings"]]}
-    script=Path(__file__).resolve().parents[1]/"web"/"state_adapter_runner.js"
+    script=web_asset("state_adapter_runner.js")
     if not script.is_file():raise ValueError("Generic state adapter runtime missing")
     def drive(steps):
         if not isinstance(steps,list) or len(steps)>12:raise ValueError("Step budget exceeded")

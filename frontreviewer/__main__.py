@@ -5,7 +5,7 @@ from .core import load_model, synthesize, verify
 from .reasoning import audit, compose_rules
 from .reference import compare_reference
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Derive and check a semantic interface contract.")
     parser.add_argument("model")
     parser.add_argument("--candidate", help="Check existing semantic design JSON rather than synthesizing")
@@ -13,7 +13,7 @@ def main():
     parser.add_argument("--out", default="build")
     parser.add_argument("--reasoning", help="Independent semantic facts and candidate observations JSON")
     parser.add_argument("--reference", help="Reference inventory, independently observed inventory and authorized overrides JSON")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     model = load_model(args.model)
     design = json.loads(Path(args.candidate).read_text()) if args.candidate else synthesize(model)
     samples = json.loads(Path(args.samples).read_text()) if args.samples else None

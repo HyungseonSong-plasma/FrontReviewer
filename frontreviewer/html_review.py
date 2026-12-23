@@ -206,7 +206,7 @@ def review_html(html,*,capture=None,screened=None,rules=RULES,dependency_parser=
         report["specification_completion"]=attach_counterexample_design_projection(report["specification_completion"],html,counterexample_design_mapping,source_kind="HTML_SOURCE")
     return report
 
-def main():
+def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html",type=Path)
     parser.add_argument("--out",required=True,type=Path)
@@ -233,7 +233,7 @@ def main():
     parser.add_argument("--applicability-evidence",type=Path,help="Original-brief scoped applicability evidence packet")
     parser.add_argument("--counterexample-design",type=Path,help="Host mapping of abstract counterexample information roles to this HTML source")
     parser.add_argument("--invariant-evidence",type=Path,help="Source-anchored semantic obligations, invariant contracts, and raw trial receipts")
-    a=parser.parse_args()
+    a=parser.parse_args(argv)
     if not a.browser and (a.execute_scripts or a.interactive or a.browser_executable or a.capture_out or a.native_only):parser.error("Browser options require --browser")
     if a.interactive and not a.execute_scripts:parser.error("--interactive requires --execute-scripts")
     if a.native_only and not a.interactive:parser.error("--native-only requires --interactive")
